@@ -1,3 +1,5 @@
+import { L, locale } from './i18n.js';
+
 // ============================================================
 // Petits utilitaires : templates HTML sûrs, icônes, dates, retours sensoriels
 // ============================================================
@@ -85,20 +87,21 @@ export const startOfWeek = (d = new Date()) => {
 };
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-export const fmtLong = (d = new Date()) => cap(new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }));
-export const fmtShort = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-export const fmtTime = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+export const fmtLong = (d = new Date()) => cap(new Date(d).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }));
+export const fmtShort = (d) => new Date(d).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+export const fmtTime = (d) => new Date(d).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 export const fmtDayLabel = (key) => {
   const today = dayKey();
-  if (key === today) return 'Aujourd’hui';
-  if (key === dayKey(addDays(new Date(), -1))) return 'Hier';
-  return cap(fromKey(key).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }));
+  if (key === today) return L('Aujourd’hui', 'Today');
+  if (key === dayKey(addDays(new Date(), -1))) return L('Hier', 'Yesterday');
+  return cap(fromKey(key).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }));
 };
 export const fmtClock = (sec) => {
   const s = Math.max(0, Math.ceil(sec));
   return `${Math.floor(s / 60)}:${pad(s % 60)}`;
 };
-export const fmtNum = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(n));
+export const fmtDec = (n, opts) => Number(n).toLocaleString(locale(), opts);
+export const fmtNum = (n) => new Intl.NumberFormat(locale()).format(Math.round(n));
 
 // ---------- Retours sensoriels ----------
 let audioCtx = null;
@@ -143,7 +146,7 @@ export const feedback = {
     try {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'fr-FR';
+      u.lang = locale();
       u.rate = 1.05;
       speechSynthesis.speak(u);
     } catch (e) { /* ignore */ }

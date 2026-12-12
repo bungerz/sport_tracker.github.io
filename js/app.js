@@ -6,8 +6,9 @@ import { S, commit, persist, setRenderer, addWorkout, exportData, importData, re
 import { WORKOUTS, ROUTINES, QUICK_ADD, KINDS } from './data.js';
 import { render, feedback, toast, dayKey, fromKey, clamp } from './lib.js';
 import { todayView, planView, progressView, profileView, tabbar, sheetView } from './views.js';
-import { startRunner, runnerAction, runnerTick, runnerView, runnerTitle } from './runners.js';
+import { startRunner, runnerAction, runnerTick, runnerView, runnerTitle, refreshRunnerText } from './runners.js';
 import { askCoach, parseTicket, ticketToWorkout } from './coach.js';
+import { L, setLang, getLang, onLangChange } from './i18n.js';
 
 const root = document.getElementById('app');
 const VIEWS = { today: todayView, plan: planView, progress: progressView, profile: profileView };
@@ -30,7 +31,13 @@ function draw() {
   const inRunner = !!runner;
   document.body.classList.toggle('lock', inRunner || !!S.sheet);
   if (inRunner) {
-    root.innerHTML = render(runner);
+    // Le guide « comment faire » peut s'ouvrir par-dessus une séance
+    // On conserve la position de lecture du guide quand la séance se redessine (fin de repos, etc.)
+    const prevSheet = root.querySelector('.over-runner .sheet');
+    const keepScroll = prevSheet && S.sheet?.type === 'guide' && prevSheet.dataset.guide === S.sheet.id ? prevSheet.scrollTop : 0;
+    root.innerHTML = render(runner) + (S.sheet?.type === 'guide' ? `<div class="over-runner">${render(sheetView())}</div>` : '');
+    const sheetEl = root.querySelector('.over-runner .sheet');
+    if (sheetEl) { sheetEl.dataset.guide = S.sheet.id; if (keepScroll) sheetEl.scrollTop = keepScroll; }
   } else {
     root.innerHTML = `<main class="page" id="page">${render(VIEWS[S.tab]())}</main>${render(tabbar())}${render(sheetView())}`;
     if (S.sheet?.type === 'chat') {
@@ -96,6 +103,21 @@ const actions = {
     commit();
   },
   close() { S.sheet = null; commit(); },
+  guide(v) {
+    if (!v) return;
+    const [id, list] = v.split('|');
+    const wasOpen = S.sheet?.type === 'guide';
+    S.sheet = { type: 'guide', id, list: list || '' };
+    feedback.tap();
+    commit();
+    if (wasOpen) document.querySelector('.sheet')?.scrollTo(0, 0);
+  },
+  lang(v) {
+    setLang(v || (getLang() === 'fr' ? 'en' : 'fr'));
+    feedback.tap();
+  },
+  introDone() { S.settings.introDone = true; commit(); },
+  introShow() { S.settings.introDone = false; S.tab = 'today'; commit(); window.scrollTo(0, 0); },
   toggle(v) { S.open[v] = !S.open[v]; commit(); },
 
   checkin(v) {
@@ -107,7 +129,7 @@ const actions = {
   swapGym() { S.nextGym = S.nextGym === 'A' ? 'B' : 'A'; feedback.tap(); commit(); },
 
   start(v) {
-    if (S.runner && !confirm(`Une séance est déjà en cours (${runnerTitle(S.runner)}). La remplacer ?`)) return;
+    if (S.runner && !confirm(L(`Une séance est déjà en cours (${runnerTitle(S.runner)}). La remplacer ?`, `A session is already in progress (${runnerTitle(S.runner)}). Replace it?`))) return;
     S.sheet = null;
     startRunner(v);
     commit();
@@ -118,16 +140,16 @@ const actions = {
     let w;
     if (v === 'gym') {
       const wk = WORKOUTS[S.nextGym];
-      w = addWorkout({ type: 'WORK_GYM', kind: wk.kind, title: wk.title, durationMin: wk.minutes, notes: 'Validée en 1 tap' });
+      w = addWorkout({ type: 'WORK_GYM', kind: wk.kind, title: wk.title, durationMin: wk.minutes, notes: L('Validée en 1 tap', 'Logged in 1 tap') });
       S.nextGym = S.nextGym === 'A' ? 'B' : 'A';
-      toast(`${wk.title} enregistrée · prochaine : Muscu ${S.nextGym}`, 'ok');
+      toast(L(`${wk.title} enregistrée · prochaine : Muscu ${S.nextGym}`, `${wk.title} saved · next: Gym ${S.nextGym}`), 'ok');
     } else if (v === 'rower') {
-      w = addWorkout({ type: 'CONCEPT2', kind: 'rower', title: 'Rameur Rebuild', durationMin: 23, notes: '10 × 1′ ON / 1′ OFF · validé en 1 tap' });
-      toast('Finisher rameur enregistré', 'ok');
+      w = addWorkout({ type: 'CONCEPT2', kind: 'rower', title: L('Rameur Rebuild', 'Rower Rebuild'), durationMin: 23, notes: L('10 × 1′ ON / 1′ OFF · validé en 1 tap', '10 × 1′ ON / 1′ OFF · logged in 1 tap') });
+      toast(L('Finisher rameur enregistré', 'Rower finisher saved'), 'ok');
     } else if (ROUTINES[v]) {
       const r = ROUTINES[v];
-      w = addWorkout({ type: 'CORE_SHIELD', kind: r.kind, title: r.title, durationMin: r.minutes, notes: 'Validée en 1 tap' });
-      toast(`${r.title} validée`, 'ok');
+      w = addWorkout({ type: 'CORE_SHIELD', kind: r.kind, title: r.title, durationMin: r.minutes, notes: L('Validée en 1 tap', 'Logged in 1 tap') });
+      toast(L(`${r.title} validée`, `${r.title} done`), 'ok');
     }
     if (w) { feedback.success(); commit(); }
   },
@@ -135,10 +157,10 @@ const actions = {
   addKind(v) { S.sheet = { type: 'add', kind: v }; commit(); },
   entry(v) { S.sheet = { type: 'entry', id: v }; commit(); },
   delete(v) {
-    if (!confirm('Supprimer cette séance ?')) return;
+    if (!confirm(L('Supprimer cette séance ?', 'Delete this workout?'))) return;
     S.workouts = S.workouts.filter((w) => w.id !== v);
     S.sheet = null;
-    toast('Séance supprimée');
+    toast(L('Séance supprimée', 'Workout deleted'));
     commit();
   },
   more() { S.historyLimit += 30; commit(); },
@@ -150,7 +172,7 @@ const actions = {
     S.weightLog.push({ date: today, kg: S.bodyweight });
     S.weightLog.sort((a, b) => (a.date < b.date ? -1 : 1));
     feedback.success();
-    toast(`Pesée enregistrée : ${S.bodyweight.toLocaleString('fr-FR')} kg`, 'ok');
+    toast(L(`Pesée enregistrée : ${S.bodyweight.toLocaleString('fr-FR')} kg`, `Weigh-in saved: ${S.bodyweight} kg`), 'ok');
     commit();
   },
   setLevel(v) { S.settings.rowerLevel = Number(v); feedback.tap(); commit(); },
@@ -160,7 +182,7 @@ const actions = {
   theme(v) { S.settings.theme = v; commit(); },
   tSound() { S.settings.sound = !S.settings.sound; commit(); if (S.settings.sound) { feedback.settings.sound = true; feedback.tone(660, 0.2); } },
   tHaptics() { S.settings.haptics = !S.settings.haptics; commit(); feedback.buzz(30); },
-  tVoice() { S.settings.voice = !S.settings.voice; commit(); feedback.say('Annonces vocales activées.'); },
+  tVoice() { S.settings.voice = !S.settings.voice; commit(); feedback.say(L('Annonces vocales activées.', 'Voice announcements on.')); },
 
   export() {
     const blob = new Blob([JSON.stringify(exportData(), null, 2)], { type: 'application/json' });
@@ -171,12 +193,12 @@ const actions = {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast('Sauvegarde exportée');
+    toast(L('Sauvegarde exportée', 'Backup exported'));
   },
   wipe() {
-    if (!confirm('Effacer TOUT l’historique, les charges et les pesées ? Pense à exporter avant.')) return;
+    if (!confirm(L('Effacer TOUT l’historique, les charges et les pesées ? Pense à exporter avant.', 'Erase ALL history, loads and weigh-ins? Remember to export first.'))) return;
     resetAll();
-    toast('Données effacées');
+    toast(L('Données effacées', 'Data erased'));
     commit();
   },
 
@@ -189,7 +211,7 @@ const actions = {
     addWorkout(ticketToWorkout(t));
     m.saved = true;
     feedback.success();
-    toast(`${t.title} enregistrée`, 'ok');
+    toast(L(`${t.title} enregistrée`, `${t.title} saved`), 'ok');
     commit();
   }
 };
@@ -205,7 +227,7 @@ async function sendChat(q) {
     const text = await askCoach(q);
     S.chat.messages.push({ role: 'ai', text });
   } catch (e) {
-    S.chat.messages.push({ role: 'ai', text: e.message || 'Erreur inconnue.', error: true });
+    S.chat.messages.push({ role: 'ai', text: e.message || L('Erreur inconnue.', 'Unknown error.'), error: true });
   }
   S.chat.loading = false;
   commit();
@@ -244,14 +266,14 @@ root.addEventListener('submit', (e) => {
     addWorkout(fields, date);
     S.sheet = null;
     feedback.success();
-    toast(`${fields.title} enregistrée`, 'ok');
+    toast(L(`${fields.title} enregistrée`, `${fields.title} saved`), 'ok');
     commit();
   }
 
   if (kind === 'ai') {
     S.settings.geminiKey = (data.key || '').trim();
     S.settings.geminiModel = (data.model || '').trim() || 'gemini-2.5-flash';
-    toast(S.settings.geminiKey ? 'Coach IA configuré' : 'Clé supprimée', 'ok');
+    toast(S.settings.geminiKey ? L('Coach IA configuré', 'AI coach set up') : L('Clé supprimée', 'Key removed'), 'ok');
     commit();
   }
 
@@ -270,10 +292,10 @@ root.addEventListener('change', (e) => {
   reader.onload = () => {
     try {
       const n = importData(JSON.parse(reader.result));
-      toast(`${n} séances importées`, 'ok');
+      toast(L(`${n} séances importées`, `${n} workouts imported`), 'ok');
       commit();
     } catch (err) {
-      toast('Fichier invalide : import annulé', 'err');
+      toast(L('Fichier invalide : import annulé', 'Invalid file: import cancelled'), 'err');
     }
   };
   reader.readAsText(file);
@@ -281,6 +303,17 @@ root.addEventListener('change', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && S.sheet) actions.close();
+});
+
+// ---------- Langue : tout se redessine instantanément ----------
+onLangChange((l) => {
+  document.title = 'Health OS';
+  document.querySelector('meta[name="description"]')?.setAttribute('content', L(
+    'Coach sport-santé personnel : musculation Spine-First, rameur Concept2, routine dos. 100 % hors-ligne.',
+    'Personal health coach: Spine-First strength training, Concept2 rower, back routine. 100% offline.'));
+  refreshRunnerText();
+  toast(l === 'en' ? 'English' : 'Français');
+  commit();
 });
 
 // ---------- Démarrage ----------

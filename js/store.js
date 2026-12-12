@@ -3,7 +3,8 @@
 // Les clés historiques (v10) sont conservées : aucune donnée perdue.
 // ============================================================
 
-import { KINDS, TYPES, GOALS } from './data.js';
+import { KINDS, TYPES, GOALS, translateTitle } from './data.js';
+import { L, getLang } from './i18n.js';
 import { dayKey, addDays, startOfWeek, uid } from './lib.js';
 
 const K = {
@@ -146,7 +147,7 @@ export function importData(data) {
     if (data.nextGym === 'A' || data.nextGym === 'B') S.nextGym = data.nextGym;
     if (data.settings) S.settings = { ...S.settings, ...data.settings, geminiKey: S.settings.geminiKey };
   } else {
-    throw new Error('Format inconnu');
+    throw new Error('Unknown format');
   }
   S.workouts = S.workouts.filter((w) => w && w.date && !isNaN(new Date(w.date)));
   S.workouts.sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -175,7 +176,7 @@ export function kindOf(w) {
       if (/muscu b\b|workout b\b/.test(notes)) return 'gym_b';
       return 'gym';
     case 'CONCEPT2': return 'rower';
-    case 'CORE_SHIELD': return notes.includes('bureau') ? 'desk' : 'floor';
+    case 'CORE_SHIELD': return notes.includes('bureau') || notes.includes('desk') ? 'desk' : 'floor';
     case 'SWIM': return 'swim';
     case 'HIKE': return 'hike';
     default: return 'other';
@@ -184,7 +185,7 @@ export function kindOf(w) {
 
 export const typeOf = (w) => TYPES[w.type] ? w.type : (KINDS[kindOf(w)]?.type || 'OTHER');
 export const metaOf = (w) => TYPES[typeOf(w)];
-export const titleOf = (w) => w.title || KINDS[kindOf(w)]?.title || 'Séance';
+export const titleOf = (w) => (w.title ? translateTitle(w.title, getLang()) : KINDS[kindOf(w)]?.title || L('Séance', 'Workout'));
 
 export function byDay(workouts = S.workouts) {
   const map = new Map();
@@ -209,7 +210,7 @@ export function weekInfo(ref = new Date()) {
   const mon = startOfWeek(ref);
   const days = byDay();
   const today = dayKey();
-  const labels = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+  const labels = L('LMMJVSD', 'MTWTFSS').split('');
   return labels.map((label, i) => {
     const d = addDays(mon, i);
     const key = dayKey(d);

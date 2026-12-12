@@ -11,6 +11,14 @@ Coach sport-santé personnel (PWA) : musculation **Spine-First** pour protéger 
 | **Progrès** | Anneaux d’objectifs de la semaine, statistiques sur 30 jours, graphique des 8 dernières semaines, courbe de charge par exercice, puissance/SPI rameur, poids et cible protéines, journal détaillé (touche une séance pour le détail ou la supprimer). |
 | **Profil** | Poids de corps, durée de repos, sons / vibrations / voix, thème (auto, clair, sombre), coach IA, export / import / effacement des données. |
 
+## Langue FR / EN
+
+Bouton **FR | EN** en haut de chaque onglet (et dans les modes séance, et Profil → Langue) : toute l’app bascule instantanément, sans rechargement. Langue par défaut : celle du téléphone. Les titres déjà enregistrés sont traduits à l’affichage.
+
+## Guide des exercices
+
+Chaque exercice (muscu, alternatives, rameur, routines sol et bureau) a une **animation** (bonhomme qui montre la position de départ puis d’arrivée) et une fiche : mise en place, mouvement pas à pas, respiration, erreurs à éviter, règle Spine-First. Accès : onglet Programme → *Guide des exercices*, touche un exercice dans la carte du jour, bouton « Comment faire ? » pendant la séance (l’animation y est aussi affichée en direct). Une carte « Ta première séance » explique le déroulé tant qu’aucune muscu n’a été faite.
+
 ## Modes séance plein écran
 
 - **Muscu** : un exercice à la fois, grandes commandes charge/reps, consigne et alternative « machine prise ? ». On valide chaque série par son ressenti (*Facile / Parfait / Dur*) : la série suivante est ajustée automatiquement. Supersets : 20 s d’enchaînement entre A et B, repos complet (45 s par défaut) en fin de tour. Annuler / passer une série, récapitulatif avant enregistrement, séance reprise automatiquement si l’app est fermée.
@@ -37,6 +45,6 @@ Ajoute une clé API Gemini (gratuite sur aistudio.google.com) dans **Profil → 
 ## Technique
 
 - HTML/CSS/JavaScript natif (modules ES), **aucune dépendance ni étape de build** : il suffit de servir le dossier (GitHub Pages).
-- `js/data.js` programmes · `js/engine.js` progression · `js/store.js` état et stockage · `js/views.js` écrans · `js/runners.js` modes séance · `js/coach.js` coach IA · `js/app.js` démarrage et actions.
+- `js/data.js` programmes · `js/engine.js` progression · `js/store.js` état et stockage · `js/views.js` écrans · `js/runners.js` modes séance · `js/coach.js` coach IA · `js/i18n.js` langue FR/EN · `js/guides.js` animations et fiches exercices · `js/app.js` démarrage et actions.
 - Données dans `localStorage` (clés `health_os_*`) — les données des versions précédentes sont reprises automatiquement. L’export JSON contient séances, charges, pesées et réglages (sans la clé API).
 - Test local : `python3 -m http.server` puis http://localhost:8000.

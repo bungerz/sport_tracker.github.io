@@ -3,6 +3,7 @@
 // ============================================================
 
 import { WORKOUTS } from './data.js';
+import { L } from './i18n.js';
 
 const START = {
   chest_supported_db_row: 0.15,
@@ -17,10 +18,11 @@ const START = {
   deadbug: 0
 };
 
-export const ALL_EXERCISES = Object.values(WORKOUTS).flatMap((w) =>
+// Fonction (et non constante) : les noms suivent la langue courante
+export const allExercises = () => Object.values(WORKOUTS).flatMap((w) =>
   w.pairs.flatMap((p) => p.exercises.map((ex) => ({ ...ex, workout: w.id })))
 );
-export const exerciseById = (id) => ALL_EXERCISES.find((e) => e.id === id);
+export const exerciseById = (id) => allExercises().find((e) => e.id === id);
 
 const roundTo = (v, step) => (step > 0 ? Math.round(v / step) * step : v);
 
@@ -56,7 +58,7 @@ export function sessionsOf(exId, lifts) {
 }
 
 const unitLabel = (ex) => (ex.unit === 'pdc' ? '' : ` ${ex.unit.split('/')[0]}`);
-export const fmtLoad = (ex, w) => (ex.increment ? `${w}${unitLabel(ex)}` : 'PDC');
+export const fmtLoad = (ex, w) => (ex.increment ? `${w}${unitLabel(ex)}` : L('PDC', 'BW'));
 export const repsLabel = (ex) => (ex.timed ? 's' : 'reps');
 
 /**
@@ -74,7 +76,7 @@ export function nextTarget(ex, lifts, checkin, bodyweight) {
       weight: w,
       reps: lo,
       status: 'start',
-      why: step ? `Charge de départ prudente, calculée pour ${bodyweight} kg` : 'Première séance : qualité avant quantité'
+      why: step ? L(`Charge de départ prudente, calculée pour ${bodyweight} kg`, `Cautious starting load, based on ${bodyweight} kg bodyweight`) : L('Première séance : qualité avant quantité', 'First session: quality over quantity')
     };
   }
 
@@ -92,23 +94,23 @@ export function nextTarget(ex, lifts, checkin, bodyweight) {
       weight: step ? Math.max(ex.minWeight, weight - step * 2) : 0,
       reps: lo,
       status: 'deload',
-      why: 'Dos douloureux : charge nettement allégée, amplitude confortable'
+      why: L('Dos douloureux : charge nettement allégée, amplitude confortable', 'Sore back: clearly lighter load, comfortable range')
     };
   }
 
   if (allTop && !hardCount) {
     if (!step) {
-      return { weight: 0, reps: hi, status: 'hold', why: `${hi} ${repsLabel(ex)} maîtrisées : ralentis le tempo pour progresser` };
+      return { weight: 0, reps: hi, status: 'hold', why: L(`${hi} ${repsLabel(ex)} maîtrisées : ralentis le tempo pour progresser`, `${hi} ${repsLabel(ex)} mastered: slow the tempo down to progress`) };
     }
     if (checkin === 'medium') {
-      return { weight, reps: hi, status: 'hold', why: 'Prêt à monter, mais dos tendu : on consolide aujourd’hui' };
+      return { weight, reps: hi, status: 'hold', why: L('Prêt à monter, mais dos tendu : on consolide aujourd’hui', 'Ready to go up, but back is tight: consolidate today') };
     }
     const w = Math.min(ex.maxWeight, weight + step);
     return {
       weight: w,
       reps: lo,
       status: 'bump',
-      why: `+${step}${unitLabel(ex)} : toutes les séries à ${hi} ${repsLabel(ex)} la dernière fois`
+      why: L(`+${step}${unitLabel(ex)} : toutes les séries à ${hi} ${repsLabel(ex)} la dernière fois`, `+${step}${unitLabel(ex)}: every set hit ${hi} ${repsLabel(ex)} last time`)
     };
   }
 
@@ -118,7 +120,7 @@ export function nextTarget(ex, lifts, checkin, bodyweight) {
       weight: w,
       reps: lo,
       status: 'deload',
-      why: step ? `−${step}${unitLabel(ex)} pour retrouver une forme propre` : 'Amplitude réduite, contrôle total'
+      why: step ? L(`−${step}${unitLabel(ex)} pour retrouver une forme propre`, `−${step}${unitLabel(ex)} to get clean form back`) : L('Amplitude réduite, contrôle total', 'Shorter range, full control')
     };
   }
 
@@ -128,8 +130,8 @@ export function nextTarget(ex, lifts, checkin, bodyweight) {
     reps,
     status: 'reps',
     why: checkin === 'medium'
-      ? 'Dos tendu : même charge, mouvement lent et contrôlé'
-      : `Vise ${reps} ${repsLabel(ex)} à ${fmtLoad(ex, weight)} avant d’augmenter`
+      ? L('Dos tendu : même charge, mouvement lent et contrôlé', 'Tight back: same load, slow controlled movement')
+      : L(`Vise ${reps} ${repsLabel(ex)} à ${fmtLoad(ex, weight)} avant d’augmenter`, `Aim for ${reps} ${repsLabel(ex)} at ${fmtLoad(ex, weight)} before going up`)
   };
 }
 
@@ -137,16 +139,16 @@ export function nextTarget(ex, lifts, checkin, bodyweight) {
 export function adaptAfterSet(ex, lastSet) {
   let weight = Number(lastSet.weight) || 0;
   let reps = Number(lastSet.reps) || ex.repRange[0];
-  let why = `Série suivante : même charge (${fmtLoad(ex, weight)})`;
+  let why = L(`Série suivante : même charge (${fmtLoad(ex, weight)})`, `Next set: same load (${fmtLoad(ex, weight)})`);
   if (ex.increment && lastSet.feel === 'easy' && weight + ex.increment <= ex.maxWeight) {
     weight += ex.increment;
-    why = `Trop facile : +${ex.increment}${unitLabel(ex)} sur cette série`;
+    why = L(`Trop facile : +${ex.increment}${unitLabel(ex)} sur cette série`, `Too easy: +${ex.increment}${unitLabel(ex)} on this set`);
   } else if (ex.increment && lastSet.feel === 'hard') {
     weight = Math.max(ex.minWeight, weight - ex.increment);
-    why = `Trop dur : −${ex.increment}${unitLabel(ex)} pour protéger le dos`;
+    why = L(`Trop dur : −${ex.increment}${unitLabel(ex)} pour protéger le dos`, `Too hard: −${ex.increment}${unitLabel(ex)} to protect your back`);
   } else if (!ex.increment && lastSet.feel === 'easy') {
     reps = Math.min(ex.repRange[1] + 4, reps + 1);
-    why = 'Trop facile : +1 rep, garde le contrôle';
+    why = L('Trop facile : +1 rep, garde le contrôle', 'Too easy: +1 rep, stay in control');
   }
   return { weight, reps, why };
 }

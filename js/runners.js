@@ -7,7 +7,9 @@
 import { WORKOUTS, ROWER, ROUTINES } from './data.js';
 import { html, raw, icon, fmtClock, fmtNum, uid, feedback, toast, clamp } from './lib.js';
 import { S, commit, addWorkout } from './store.js';
-import { buildSequence, nextTarget, adaptAfterSet, fmtLoad, repsLabel } from './engine.js';
+import { buildSequence, nextTarget, adaptAfterSet, fmtLoad, repsLabel, exerciseById } from './engine.js';
+import { L, getLang } from './i18n.js';
+import { hasGuide, figureHtml } from './guides.js';
 
 const TRANSITION_SEC = 20;
 const now = () => Date.now();
@@ -28,7 +30,7 @@ export function startRunner(key) {
     prepareStep(S.runner, true);
   } else if (key === 'rower') {
     S.runner = { kind: 'rower', seg: 0, segEnd: now() + ROWER.warmupSec * 1000, paused: false, left: 0, startedAt: now(), phase: 'run', watts: 130, spm: 22 };
-    feedback.say('Échauffement pieds libres, 3 minutes, damper 3 à 4.');
+    feedback.say(L('Échauffement pieds libres, 3 minutes, damper 3 à 4.', 'Warm-up with feet out of the straps, 3 minutes, damper 3 to 4.'));
   } else if (ROUTINES[key]) {
     S.runner = { kind: 'routine', id: key, idx: 0, done: {}, timerEnd: 0, timerTotal: 0, startedAt: now() };
   }
@@ -54,11 +56,25 @@ function prepareStep(r, announce) {
   r.weight = t.weight;
   r.reps = t.reps;
   r.why = t.why;
+  r.undone = false;
   r.status = t.status;
   if (announce) {
-    const load = ex.increment ? `à ${t.weight} kilos` : 'au poids du corps';
-    feedback.say(`${step.set === 1 ? ex.name : 'Série ' + step.set}. ${t.reps} ${ex.timed ? 'secondes' : 'répétitions'} ${load}.`);
+    const load = ex.increment ? L(`à ${t.weight} kilos`, `at ${t.weight} kilos`) : L('au poids du corps', 'bodyweight');
+    feedback.say(`${step.set === 1 ? ex.name : L('Série ', 'Set ') + step.set}. ${t.reps} ${ex.timed ? L('secondes', 'seconds') : L('répétitions', 'reps')} ${load}.`);
   }
+}
+
+const undoWhy = () => L('Série annulée : corrige puis valide à nouveau', 'Set undone: adjust, then confirm again');
+
+// Après un changement de langue : retraduit la phrase du coach sans toucher aux charges
+export function refreshRunnerText() {
+  const r = S.runner;
+  if (!r || r.kind !== 'gym') return;
+  if (r.undone) { r.why = undoWhy(); return; }
+  const step = buildSequence(r.workoutId, r.short)[r.idx];
+  if (!step) return;
+  const prev = r.done.filter((x) => x.exerciseId === step.ex.id);
+  r.why = prev.length ? adaptAfterSet(step.ex, prev[prev.length - 1]).why : nextTarget(step.ex, S.lifts, S.checkin.status, S.bodyweight).why;
 }
 
 function finishGymSet(r, feel) {
@@ -80,7 +96,7 @@ function finishGymSet(r, feel) {
     r.phase = 'summary';
     r.endedAt = now();
     feedback.success();
-    feedback.say('Séance terminée. Bravo.');
+    feedback.say(L('Séance terminée. Bravo.', 'Workout complete. Well done.'));
     return;
   }
   const next = seq[r.idx + 1];
@@ -107,7 +123,7 @@ function saveGym(r) {
   addWorkout({
     type: 'WORK_GYM', kind: w.kind, title: w.title + (r.short ? ' · express' : ''),
     durationMin, volume, sets: r.done,
-    notes: `${r.done.length} séries${r.short ? ' · format 20 min' : ''}`
+    notes: L(`${r.done.length} séries${r.short ? ' · format 20 min' : ''}`, `${r.done.length} sets${r.short ? ' · 20-min format' : ''}`)
   }, date);
   // Historique par exercice (plus récent d'abord, ordre conservé dans la séance)
   for (const s of r.done) {
@@ -120,7 +136,7 @@ function saveGym(r) {
   S.nextGym = r.workoutId === 'A' ? 'B' : 'A';
   S.runner = null;
   feedback.success();
-  toast(`Séance enregistrée${volume ? ` · ${fmtNum(volume)} kg soulevés` : ''}`, 'ok');
+  toast(L(`Séance enregistrée${volume ? ` · ${fmtNum(volume)} kg soulevés` : ''}`, `Workout saved${volume ? ` · ${fmtNum(volume)} kg lifted` : ''}`), 'ok');
 }
 
 // ------------------------------------------------------------
@@ -138,8 +154,8 @@ const ROWER_SEGS = (() => {
 
 function announceSeg(seg) {
   feedback.phase();
-  if (seg.type === 'work') feedback.say(`Round ${seg.round}. ${ROWER.targetWatts.replace('–', ' à ')}, cadence 22 à 24.`);
-  else if (seg.type === 'rest') feedback.say('Repos. Relâche les épaules.');
+  if (seg.type === 'work') feedback.say(L(`Round ${seg.round}. ${ROWER.targetWatts.replace('–', ' à ')}, cadence 22 à 24.`, `Round ${seg.round}. ${ROWER.targetWatts.replace('–', ' to ')}, rate 22 to 24.`));
+  else if (seg.type === 'rest') feedback.say(L('Repos. Relâche les épaules.', 'Rest. Relax your shoulders.'));
 }
 
 function advanceRower(r, skip = false) {
@@ -148,7 +164,7 @@ function advanceRower(r, skip = false) {
     r.phase = 'done';
     r.endedAt = now();
     feedback.success();
-    feedback.say('Intervalles terminés. Bravo.');
+    feedback.say(L('Intervalles terminés. Bravo.', 'Intervals complete. Well done.'));
     return;
   }
   const seg = ROWER_SEGS[r.seg];
@@ -164,13 +180,13 @@ function saveRower(r) {
   const durationMin = Math.max(1, Math.round(((r.endedAt || now()) - r.startedAt) / 60000));
   const rounds = ROWER_SEGS.slice(0, Math.min(r.seg + 1, ROWER_SEGS.length)).filter((s) => s.type === 'work').length;
   addWorkout({
-    type: 'CONCEPT2', kind: 'rower', title: 'Rameur Rebuild',
+    type: 'CONCEPT2', kind: 'rower', title: L('Rameur Rebuild', 'Rower Rebuild'),
     durationMin, watts, cadence: spm, spi: spm ? (watts / spm).toFixed(2) : undefined,
     notes: `${Math.min(rounds, ROWER.rounds)} × 1′ ON / 1′ OFF · damper 3–4`
   });
   S.runner = null;
   feedback.success();
-  toast('Intervalles rameur enregistrés', 'ok');
+  toast(L('Intervalles rameur enregistrés', 'Rower intervals saved'), 'ok');
 }
 
 // ------------------------------------------------------------
@@ -179,8 +195,8 @@ function saveRower(r) {
 
 const holdsOf = (step) => step.sets * (step.sides ? 2 : 1);
 const holdLabel = (step, h) => {
-  if (!step.sides) return `Série ${h + 1}`;
-  return `${h % 2 === 0 ? 'Côté gauche' : 'Côté droit'}${step.sets > 1 ? ` · série ${Math.floor(h / 2) + 1}` : ''}`;
+  if (!step.sides) return `${L('Série', 'Set')} ${h + 1}`;
+  return `${h % 2 === 0 ? L('Côté gauche', 'Left side') : L('Côté droit', 'Right side')}${step.sets > 1 ? ` · ${L('série', 'set')} ${Math.floor(h / 2) + 1}` : ''}`;
 };
 
 function saveRoutine(r) {
@@ -189,7 +205,7 @@ function saveRoutine(r) {
   addWorkout({ type: 'CORE_SHIELD', kind: rt.kind, title: rt.title, durationMin, notes: rt.steps.map((s) => s.name).join(', ') });
   S.runner = null;
   feedback.success();
-  toast(`${rt.title} validée`, 'ok');
+  toast(L(`${rt.title} validée`, `${rt.title} done`), 'ok');
 }
 
 // ------------------------------------------------------------
@@ -204,7 +220,7 @@ export function runnerAction(act, v) {
   // Communes
   if (act === 'min') { r.hidden = true; return commit(); }
   if (act === 'discard') {
-    if (confirm('Abandonner cette séance sans l’enregistrer ?')) { S.runner = null; commit(); }
+    if (confirm(L('Abandonner cette séance sans l’enregistrer ?', 'Discard this workout without saving?'))) { S.runner = null; commit(); }
     return;
   }
 
@@ -228,12 +244,12 @@ export function runnerAction(act, v) {
         if (!last) break;
         const i = seq.findIndex((s) => s.ex.id === last.exerciseId && s.set === last.setNum);
         r.idx = i >= 0 ? i : Math.max(0, r.idx - 1);
-        r.weight = last.weight; r.reps = last.reps; r.why = 'Série annulée : corrige puis valide à nouveau'; r.status = 'intra';
+        r.weight = last.weight; r.reps = last.reps; r.why = undoWhy(); r.undone = true; r.status = 'intra';
         r.phase = 'work';
         break;
       }
       case 'end':
-        if (!r.done.length) { if (confirm('Aucune série validée. Quitter la séance ?')) S.runner = null; break; }
+        if (!r.done.length) { if (confirm(L('Aucune série validée. Quitter la séance ?', 'No sets logged. Leave the workout?'))) S.runner = null; break; }
         r.phase = 'summary'; r.endedAt = now();
         break;
       case 'back': r.phase = 'work'; r.endedAt = 0; break;
@@ -311,7 +327,7 @@ export function runnerTick() {
       feedback.phase();
       const seq = buildSequence(r.workoutId, r.short);
       const step = seq[r.idx];
-      feedback.say(`${step.ex.name}. ${r.reps} ${step.ex.timed ? 'secondes' : 'répétitions'}${step.ex.increment ? ` à ${r.weight} kilos` : ''}.`);
+      feedback.say(`${step.ex.name}. ${r.reps} ${step.ex.timed ? L('secondes', 'seconds') : L('répétitions', 'reps')}${step.ex.increment ? L(` à ${r.weight} kilos`, ` at ${r.weight} kilos`) : ''}.`);
       return true;
     }
     if (left <= 3.05 && Math.ceil(left) !== r.lastBeep) { r.lastBeep = Math.ceil(left); feedback.countdown(); }
@@ -372,17 +388,26 @@ const stepper = (label, value, act, unitTxt, disabled = false, step = 1) => html
   <div class="stepper big ${disabled ? 'disabled' : ''}">
     <small>${label}</small>
     <div class="stepper-val"><b>${value}</b>${unitTxt ? html`<small>${unitTxt}</small>` : ''}</div>
-    ${disabled ? html`<div class="stepper-btns"><span>poids du corps</span></div>` : html`<div class="stepper-btns">
-      <button data-act="r:${act}" data-v="${-step}" aria-label="Moins">${icon('minus')}</button>
-      <button data-act="r:${act}" data-v="${step}" aria-label="Plus">${icon('plus')}</button>
+    ${disabled ? html`<div class="stepper-btns"><span>${L('poids du corps', 'bodyweight')}</span></div>` : html`<div class="stepper-btns">
+      <button data-act="r:${act}" data-v="${-step}" aria-label="${L('Moins', 'Less')}">${icon('minus')}</button>
+      <button data-act="r:${act}" data-v="${step}" aria-label="${L('Plus', 'More')}">${icon('plus')}</button>
     </div>`}
   </div>`;
 
+// Nom d'une série enregistrée, dans la langue courante
+function setName(s) {
+  const ex = exerciseById(s.exerciseId);
+  if (!ex) return s.name;
+  return s.alt && ex.alternative ? ex.alternative : ex.name;
+}
+const unitTxt = (ex) => ex.unit === 'kg/haltère' ? L('kg/haltère', 'kg/dumbbell') : ex.unit === 'kg/main' ? L('kg/main', 'kg/hand') : ex.unit;
+const langBtn = () => html`<button class="lang-btn sm" data-act="lang" aria-label="${L('Switch to English', 'Passer en français')}">${L('EN', 'FR')}</button>`;
+
 function runnerTop(r, title, sub, right) {
   return html`<div class="r-top">
-    <button class="icon-btn" data-act="r:min" aria-label="Réduire">${icon('down')}</button>
+    <button class="icon-btn" data-act="r:min" aria-label="${L('Réduire', 'Minimise')}">${icon('down')}</button>
     <div class="r-title"><b>${title}</b><small>${sub}</small></div>
-    ${right}
+    <span class="r-right">${langBtn()}${right}</span>
   </div>`;
 }
 
@@ -392,56 +417,58 @@ function gymView(r) {
   const step = seq[r.idx];
   const ex = step.ex;
   const elapsed = fmtClock((((r.endedAt || now()) - r.startedAt) / 1000));
-  const top = runnerTop(r, w.title + (r.short ? ' · express' : ''), html`<span id="r-elapsed">${elapsed}</span> · ${r.done.length}/${seq.length} séries`,
-    r.phase === 'summary' ? html`<span class="r-spacer"></span>` : html`<button class="link" data-act="r:end">Terminer</button>`);
+  const top = runnerTop(r, w.title + (r.short ? ' · express' : ''), html`<span id="r-elapsed">${elapsed}</span> · ${r.done.length}/${seq.length} ${L('séries', 'sets')}`,
+    r.phase === 'summary' ? '' : html`<button class="link" data-act="r:end">${L('Terminer', 'Finish')}</button>`);
   const progress = html`<div class="r-progress">${seq.map((_, i) => html`<i class="${i < r.done.length ? 'done' : i === r.idx && r.phase !== 'summary' ? 'cur' : ''}"></i>`)}</div>`;
 
   if (r.phase === 'summary') {
     const volume = r.done.filter((s) => { const e = seq.find((x) => x.ex.id === s.exerciseId)?.ex; return e && e.increment && !e.timed; }).reduce((a, s) => a + s.weight * s.reps, 0);
     const byEx = new Map();
-    r.done.forEach((s) => { if (!byEx.has(s.name)) byEx.set(s.name, []); byEx.get(s.name).push(s); });
+    r.done.forEach((s) => { const n = setName(s); if (!byEx.has(n)) byEx.set(n, []); byEx.get(n).push(s); });
     const complete = r.done.length >= seq.length;
     return html`<div class="runner tone-gym">
       ${top}${progress}
       <div class="r-body summary">
         <div class="trophy">${icon(complete ? 'check' : 'clock')}</div>
-        <h2 class="r-ex">${complete ? 'Séance terminée' : 'Séance interrompue'}</h2>
+        <h2 class="r-ex">${complete ? L('Séance terminée', 'Workout complete') : L('Séance interrompue', 'Workout stopped')}</h2>
         <div class="kv">
-          <div><small>Durée</small><b>${Math.max(1, Math.round(((r.endedAt || now()) - r.startedAt) / 60000))} min</b></div>
-          <div><small>Séries</small><b>${r.done.length}/${seq.length}</b></div>
+          <div><small>${L('Durée', 'Duration')}</small><b>${Math.max(1, Math.round(((r.endedAt || now()) - r.startedAt) / 60000))} min</b></div>
+          <div><small>${L('Séries', 'Sets')}</small><b>${r.done.length}/${seq.length}</b></div>
           <div><small>Volume</small><b>${fmtNum(volume)} kg</b></div>
         </div>
         <div class="sets-table">${[...byEx.entries()].map(([name, sets]) => html`<div class="st-row"><b>${name}</b><span>${sets.map((s) => html`<i class="feel-${s.feel}">${s.weight ? `${s.weight}×` : ''}${s.reps}</i>`)}</span></div>`)}</div>
       </div>
       <div class="r-foot">
-        <button class="btn btn-primary btn-lg block" data-act="r:save">${icon('check')} Enregistrer la séance</button>
+        <button class="btn btn-primary btn-lg block" data-act="r:save">${icon('check')} ${L('Enregistrer la séance', 'Save workout')}</button>
         <div class="btn-row">
-          ${complete ? '' : html`<button class="btn btn-soft" data-act="r:back">${icon('play')} Reprendre</button>`}
-          <button class="btn btn-danger-ghost" data-act="r:discard">${icon('trash')} Abandonner</button>
+          ${complete ? '' : html`<button class="btn btn-soft" data-act="r:back">${icon('play')} ${L('Reprendre', 'Resume')}</button>`}
+          <button class="btn btn-danger-ghost" data-act="r:discard">${icon('trash')} ${L('Abandonner', 'Discard')}</button>
         </div>
       </div>
     </div>`;
   }
 
+  const gid = r.alt[ex.id] && ex.altId ? ex.altId : ex.id;
   if (r.phase === 'rest') {
     const left = (r.restEnd - now()) / 1000;
     return html`<div class="runner tone-gym">
       ${top}${progress}
       <div class="r-body center">
-        <span class="pill">${r.restTransition ? 'Enchaîne sur l’exercice suivant' : 'Repos'}</span>
-        ${bigRing(left / r.restTotal, fmtClock(left), 'restant')}
+        <span class="pill">${r.restTransition ? L('Enchaîne sur l’exercice suivant', 'Move straight to the next exercise') : L('Repos', 'Rest')}</span>
+        ${bigRing(left / r.restTotal, fmtClock(left), L('restant', 'left'))}
         <div class="next-card">
-          <small>Ensuite · série ${step.set}/${step.sets}</small>
+          <small>${L('Ensuite', 'Next')} · ${L('série', 'set')} ${step.set}/${step.sets}</small>
           <b>${r.alt[ex.id] && ex.alternative ? ex.alternative : ex.name}</b>
           <span>${r.reps}${ex.timed ? ' s' : ' reps'} · ${fmtLoad(ex, r.weight)}</span>
+          ${hasGuide(gid) ? html`<button class="chip how-chip" data-act="guide" data-v="${gid}|${r.alt[ex.id] ? '' : r.workoutId}">${icon('info')} ${L('Revoir le mouvement', 'Preview the movement')}</button>` : ''}
         </div>
       </div>
       <div class="r-foot">
         <div class="btn-row">
           <button class="btn btn-soft" data-act="r:restAdd">+15 s</button>
-          <button class="btn btn-primary" data-act="r:restSkip">${icon('skip')} Passer le repos</button>
+          <button class="btn btn-primary" data-act="r:restSkip">${icon('skip')} ${L('Passer le repos', 'Skip rest')}</button>
         </div>
-        <button class="link center-link" data-act="r:undo">${icon('undo')} Annuler la dernière série</button>
+        <button class="link center-link" data-act="r:undo">${icon('undo')} ${L('Annuler la dernière série', 'Undo last set')}</button>
       </div>
     </div>`;
   }
@@ -453,28 +480,30 @@ function gymView(r) {
     <div class="r-body">
       <span class="pill">${step.pairName}${letter ? ` · ${letter}` : ''}</span>
       <h2 class="r-ex">${name}</h2>
-      <p class="r-set">Série <b>${step.set}</b> sur ${step.sets} · objectif ${ex.repRange[0]}${ex.repRange[1] !== ex.repRange[0] ? '–' + ex.repRange[1] : ''} ${repsLabel(ex)}</p>
+      <p class="r-set">${L('Série', 'Set')} <b>${step.set}</b> ${L('sur', 'of')} ${step.sets} · ${L('objectif', 'target')} ${ex.repRange[0]}${ex.repRange[1] !== ex.repRange[0] ? '–' + ex.repRange[1] : ''} ${repsLabel(ex)}</p>
       <div class="r-tools">
-        <button class="chip ${r.showCue ? 'active' : ''}" data-act="r:cue">${icon('info')} Consigne</button>
-        ${ex.alternative ? html`<button class="chip ${r.alt[ex.id] ? 'active' : ''}" data-act="r:alt">${icon('swap')} ${r.alt[ex.id] ? 'Exercice original' : 'Machine prise ?'}</button>` : ''}
+        ${hasGuide(gid) ? html`<button class="chip how-chip" data-act="guide" data-v="${gid}|${r.alt[ex.id] ? '' : r.workoutId}">${icon('play')} ${L('Comment faire ?', 'How to do it?')}</button>` : ''}
+        <button class="chip ${r.showCue ? 'active' : ''}" data-act="r:cue">${icon('shield')} ${L('Consigne', 'Key cue')}</button>
+        ${ex.alternative ? html`<button class="chip ${r.alt[ex.id] ? 'active' : ''}" data-act="r:alt">${icon('swap')} ${r.alt[ex.id] ? L('Exercice original', 'Original exercise') : L('Machine prise ?', 'Machine taken?')}</button>` : ''}
       </div>
       ${r.showCue ? html`<p class="cue">${ex.cue}</p>` : ''}
+      ${hasGuide(gid) ? html`<button class="r-fig" data-act="guide" data-v="${gid}|${r.alt[ex.id] ? '' : r.workoutId}" aria-label="${L('Comment faire', 'How to do it')}">${figureHtml(gid, { compact: true })}<span>${icon('info')} ${L('Touche pour le guide complet', 'Tap for the full guide')}</span></button>` : ''}
       ${r.why ? html`<p class="why st-${r.status}">${icon(r.status === 'bump' ? 'bolt' : r.status === 'deload' ? 'shield' : 'spark')} ${r.why}</p>` : ''}
       <div class="steppers">
-        ${stepper(ex.increment ? `Charge (${ex.unit})` : 'Charge', ex.increment ? String(r.weight).replace('.', ',') : 'PDC', 'w', ex.increment ? 'kg' : '', !ex.increment)}
-        ${stepper(ex.timed ? 'Durée' : 'Répétitions', r.reps, 'reps', ex.timed ? 's' : '')}
+        ${stepper(ex.increment ? `${L('Charge', 'Load')} (${unitTxt(ex)})` : L('Charge', 'Load'), ex.increment ? (getLang() === 'fr' ? String(r.weight).replace('.', ',') : String(r.weight)) : L('PDC', 'BW'), 'w', ex.increment ? 'kg' : '', !ex.increment)}
+        ${stepper(ex.timed ? L('Durée', 'Duration') : L('Répétitions', 'Reps'), r.reps, 'reps', ex.timed ? 's' : '')}
       </div>
     </div>
     <div class="r-foot">
-      <p class="r-ask">Série faite ? Dis-moi comment c’était :</p>
+      <p class="r-ask">${L('Série faite ? Dis-moi comment c’était :', 'Set done? Tell me how it felt:')}</p>
       <div class="feel-row">
-        <button class="feel easy" data-act="r:feel" data-v="easy"><b>Facile</b><small>j’en avais encore</small></button>
-        <button class="feel perfect" data-act="r:feel" data-v="perfect">${icon('check')}<b>Parfait</b></button>
-        <button class="feel hard" data-act="r:feel" data-v="hard"><b>Dur</b><small>forme limite</small></button>
+        <button class="feel easy" data-act="r:feel" data-v="easy"><b>${L('Facile', 'Easy')}</b><small>${L('j’en avais encore', 'had more in me')}</small></button>
+        <button class="feel perfect" data-act="r:feel" data-v="perfect">${icon('check')}<b>${L('Parfait', 'Just right')}</b></button>
+        <button class="feel hard" data-act="r:feel" data-v="hard"><b>${L('Dur', 'Hard')}</b><small>${L('forme limite', 'form slipping')}</small></button>
       </div>
       <div class="r-links">
-        ${r.done.length ? html`<button class="link" data-act="r:undo">${icon('undo')} Annuler</button>` : html`<span></span>`}
-        <button class="link" data-act="r:skip">Passer cette série ${icon('skip')}</button>
+        ${r.done.length ? html`<button class="link" data-act="r:undo">${icon('undo')} ${L('Annuler', 'Undo')}</button>` : html`<span></span>`}
+        <button class="link" data-act="r:skip">${L('Passer cette série', 'Skip this set')} ${icon('skip')}</button>
       </div>
     </div>
   </div>`;
@@ -484,44 +513,45 @@ function rowerView(r) {
   if (r.phase === 'done') {
     const spi = r.spm ? (r.watts / r.spm).toFixed(2) : '—';
     return html`<div class="runner tone-row">
-      ${runnerTop(r, ROWER.title, 'Saisis tes moyennes du moniteur PM5', html`<span class="r-spacer"></span>`)}
+      ${runnerTop(r, ROWER.title, L('Saisis tes moyennes du moniteur PM5', 'Enter your averages from the PM5 monitor'), '')}
       <div class="r-body center">
         <div class="trophy">${icon('waves')}</div>
-        <h2 class="r-ex">Bien ramé</h2>
+        <h2 class="r-ex">${L('Bien ramé', 'Nice rowing')}</h2>
         <div class="steppers">
-          ${stepper('Watts moyens', r.watts, 'watts', 'W', false, 5)}
-          ${stepper('Cadence', r.spm, 'spm', 's/m')}
+          ${stepper(L('Watts moyens', 'Average watts'), r.watts, 'watts', 'W', false, 5)}
+          ${stepper(L('Cadence', 'Stroke rate'), r.spm, 'spm', L('s/m', 'spm'))}
         </div>
-        <p class="spi">SPI <b>${spi}</b> <small>watts par coup</small></p>
+        <p class="spi">SPI <b>${spi}</b> <small>${L('watts par coup', 'watts per stroke')}</small></p>
       </div>
       <div class="r-foot">
-        <button class="btn btn-primary btn-lg block" data-act="r:save">${icon('check')} Enregistrer</button>
+        <button class="btn btn-primary btn-lg block" data-act="r:save">${icon('check')} ${L('Enregistrer', 'Save')}</button>
         <div class="btn-row">
-          ${r.seg < ROWER_SEGS.length ? html`<button class="btn btn-soft" data-act="r:resume">${icon('play')} Reprendre</button>` : ''}
-          <button class="btn btn-danger-ghost" data-act="r:discard">${icon('trash')} Abandonner</button>
+          ${r.seg < ROWER_SEGS.length ? html`<button class="btn btn-soft" data-act="r:resume">${icon('play')} ${L('Reprendre', 'Resume')}</button>` : ''}
+          <button class="btn btn-danger-ghost" data-act="r:discard">${icon('trash')} ${L('Abandonner', 'Discard')}</button>
         </div>
       </div>
     </div>`;
   }
   const seg = ROWER_SEGS[r.seg];
   const left = r.paused ? r.left : (r.segEnd - now()) / 1000;
-  const label = seg.type === 'warmup' ? 'Échauffement · pieds libres' : seg.type === 'work' ? 'Effort' : 'Récupération';
+  const label = seg.type === 'warmup' ? L('Échauffement · pieds libres', 'Warm-up · feet out') : seg.type === 'work' ? L('Effort', 'Work') : L('Récupération', 'Recovery');
   return html`<div class="runner tone-row phase-${seg.type} ${r.paused ? 'paused' : ''}">
-    ${runnerTop(r, ROWER.title, html`<span id="r-elapsed">${fmtClock((now() - r.startedAt) / 1000)}</span> · damper ${ROWER.damper}`, html`<button class="link" data-act="r:end">Terminer</button>`)}
+    ${runnerTop(r, ROWER.title, html`<span id="r-elapsed">${fmtClock((now() - r.startedAt) / 1000)}</span> · damper ${ROWER.damper}`, html`<button class="link" data-act="r:end">${L('Terminer', 'Finish')}</button>`)}
     <div class="rounds">${Array.from({ length: ROWER.rounds }, (_, i) => html`<i class="${i + 1 < seg.round || (i + 1 === seg.round && seg.type === 'rest') ? 'done' : i + 1 === seg.round ? 'cur' : ''}"></i>`)}</div>
     <div class="r-body center">
       <span class="pill">${label}${seg.round ? ` · round ${seg.round}/${ROWER.rounds}` : ''}</span>
-      ${bigRing(1 - left / seg.sec, fmtClock(left), r.paused ? 'en pause' : seg.type === 'work' ? ROWER.targetWatts : 'restant')}
+      <button class="chip how-chip" data-act="guide" data-v="rower|">${icon('play')} ${L('Technique de rame', 'Rowing technique')}</button>
+      ${bigRing(1 - left / seg.sec, fmtClock(left), r.paused ? L('en pause', 'paused') : seg.type === 'work' ? ROWER.targetWatts : L('restant', 'left'))}
       <div class="kv">
-        <div><small>Puissance</small><b>${ROWER.targetWatts}</b></div>
-        <div><small>Cadence</small><b>${ROWER.targetSpm}</b></div>
+        <div><small>${L('Puissance', 'Power')}</small><b>${ROWER.targetWatts}</b></div>
+        <div><small>${L('Cadence', 'Stroke rate')}</small><b>${ROWER.targetSpm}</b></div>
       </div>
-      <p class="cue">${seg.type === 'warmup' ? ROWER.cues[1] : seg.type === 'work' ? ROWER.cues[2] : 'Respire par le ventre, garde le dos long. Prochain effort dans un instant.'}</p>
+      <p class="cue">${seg.type === 'warmup' ? ROWER.cues[1] : seg.type === 'work' ? ROWER.cues[2] : L('Respire par le ventre, garde le dos long. Prochain effort dans un instant.', 'Breathe into your belly, keep your back long. Next effort coming up.')}</p>
     </div>
     <div class="r-foot">
       <div class="btn-row">
-        <button class="btn btn-primary btn-lg" data-act="r:pause">${icon(r.paused ? 'play' : 'pause')} ${r.paused ? 'Reprendre' : 'Pause'}</button>
-        <button class="btn btn-soft btn-lg" data-act="r:next">${icon('skip')} Passer</button>
+        <button class="btn btn-primary btn-lg" data-act="r:pause">${icon(r.paused ? 'play' : 'pause')} ${r.paused ? L('Reprendre', 'Resume') : 'Pause'}</button>
+        <button class="btn btn-soft btn-lg" data-act="r:next">${icon('skip')} ${L('Passer', 'Skip')}</button>
       </div>
     </div>
   </div>`;
@@ -536,14 +566,16 @@ function routineView(r) {
   const tone = r.id === 'desk' ? 'desk' : 'core';
   const left = r.timerEnd ? (r.timerEnd - now()) / 1000 : step.timerSec;
   return html`<div class="runner tone-${tone}">
-    ${runnerTop(r, rt.title, `Exercice ${r.idx + 1} sur ${rt.steps.length}`, html`<button class="link" data-act="r:discard">Quitter</button>`)}
+    ${runnerTop(r, rt.title, L(`Exercice ${r.idx + 1} sur ${rt.steps.length}`, `Exercise ${r.idx + 1} of ${rt.steps.length}`), html`<button class="link" data-act="r:discard">${L('Quitter', 'Quit')}</button>`)}
     <div class="r-progress">${rt.steps.map((_, i) => html`<i class="${i < r.idx ? 'done' : i === r.idx ? 'cur' : ''}"></i>`)}</div>
     <div class="r-body center">
       <h2 class="r-ex">${step.name}</h2>
       <span class="pill">${step.dose}</span>
+      ${hasGuide(step.id) ? html`<button class="chip how-chip" data-act="guide" data-v="${step.id}|${r.id}">${icon('play')} ${L('Comment faire ?', 'How to do it?')}</button>` : ''}
       ${step.timerSec ? html`<button class="ring-btn" data-act="r:timer" ${n >= total && !r.timerEnd ? 'disabled' : ''}>
-        ${bigRing(r.timerEnd ? 1 - left / r.timerTotal : 0, fmtClock(left), r.timerEnd ? 'touche pour arrêter' : n >= total ? 'terminé' : `démarrer · ${holdLabel(step, n).toLowerCase()}`, { size: 210, stroke: 11 })}
+        ${bigRing(r.timerEnd ? 1 - left / r.timerTotal : 0, fmtClock(left), r.timerEnd ? L('touche pour arrêter', 'tap to stop') : n >= total ? L('terminé', 'done') : `${L('démarrer', 'start')} · ${holdLabel(step, n).toLowerCase()}`, { size: 210, stroke: 11 })}
       </button>` : ''}
+      ${!step.timerSec && hasGuide(step.id) ? html`<button class="r-fig" data-act="guide" data-v="${step.id}|${r.id}">${figureHtml(step.id, { compact: true })}</button>` : ''}
       <p class="cue">${step.cue}</p>
       <div class="holds">
         ${Array.from({ length: total }, (_, h) => html`<button class="hold ${h < n ? 'done' : ''}" data-act="r:hold" data-v="${h}">${h < n ? icon('check') : ''}<span>${holdLabel(step, h)}</span></button>`)}
@@ -551,8 +583,8 @@ function routineView(r) {
     </div>
     <div class="r-foot">
       <div class="btn-row">
-        ${r.idx ? html`<button class="btn btn-soft" data-act="r:prev">${icon('left')} Précédent</button>` : ''}
-        <button class="btn btn-primary btn-lg" data-act="r:next">${last ? html`${icon('check')} Terminer` : html`Suivant ${icon('right')}`}</button>
+        ${r.idx ? html`<button class="btn btn-soft" data-act="r:prev">${icon('left')} ${L('Précédent', 'Back')}</button>` : ''}
+        <button class="btn btn-primary btn-lg" data-act="r:next">${last ? html`${icon('check')} ${L('Terminer', 'Finish')}` : html`${L('Suivant', 'Next')} ${icon('right')}`}</button>
       </div>
     </div>
   </div>`;

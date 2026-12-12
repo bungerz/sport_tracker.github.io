@@ -1,7 +1,7 @@
 // Health OS — service worker
 // Réseau d'abord pour les fichiers de l'app (mises à jour immédiates),
 // cache en secours (fonctionnement 100 % hors-ligne).
-const CACHE = 'health-os-v11';
+const CACHE = 'health-os-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -15,7 +15,9 @@ const ASSETS = [
   './js/engine.js',
   './js/views.js',
   './js/runners.js',
-  './js/coach.js'
+  './js/coach.js',
+  './js/i18n.js',
+  './js/guides.js'
 ];
 
 self.addEventListener('install', (event) => {

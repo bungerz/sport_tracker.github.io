@@ -5,6 +5,7 @@
 import { WORKOUTS, ROWER, ROUTINES, TYPES } from './data.js';
 import { html, raw, esc, icon, fmtShort } from './lib.js';
 import { S, titleOf, goalProgress } from './store.js';
+import { L } from './i18n.js';
 
 const TICKET_RE = /```(?:json)?\s*\[SESSION_DATA\]([\s\S]*?)\[\/SESSION_DATA\]\s*```|\[SESSION_DATA\]([\s\S]*?)\[\/SESSION_DATA\]/;
 
@@ -19,7 +20,7 @@ function systemPrompt() {
   const goals = goalProgress().map((g) => `${g.label} ${g.done}/${g.target}`).join(', ');
   const progs = Object.values(WORKOUTS).map((w) => `${w.title} : ${w.pairs.flatMap((p) => p.exercises).map((e) => `${e.name} ${e.sets}×${e.repRange.join('-')}`).join(', ')}`).join('\n');
 
-  return `Tu es le coach biomécanique personnel de l'utilisateur, dans l'app « Health OS ». Réponds en français, en tutoyant, de façon concise et concrète (listes courtes, pas de longs paragraphes).
+  return `Tu es le coach biomécanique personnel de l'utilisateur, dans l'app « Health OS ». ${L('Réponds en français, en tutoyant', 'Reply in ENGLISH (even though these instructions are in French)')}, de façon concise et concrète (listes courtes, pas de longs paragraphes).
 
 PROFIL
 - Poids : ${S.bodyweight} kg. Fragilité discale L4-L5, posture de bureau (antéversion, épaules enroulées), voûte plantaire droite affaissée.
@@ -87,7 +88,7 @@ export function renderMessage(m, i) {
     ${raw(formatText(m.text))}
     ${ticket ? html`<button class="ticket" data-act="ticket" data-v="${i}" ${m.saved ? 'disabled' : ''}>
       ${icon(m.saved ? 'check' : 'bolt')}
-      <span><b>${m.saved ? 'Enregistrée' : 'Enregistrer cette séance'}</b><small>${ticket.title} · ${ticket.durationMin} min</small></span>
+      <span><b>${m.saved ? L('Enregistrée', 'Saved') : L('Enregistrer cette séance', 'Save this workout')}</b><small>${ticket.title} · ${ticket.durationMin} min</small></span>
     </button>` : ''}
   </div>`;
 }
@@ -117,15 +118,15 @@ export async function askCoach(question) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const msg = data?.error?.message || `Erreur ${res.status}`;
-      throw new Error(res.status === 400 || res.status === 403 ? `Clé ou modèle refusé : ${msg}` : msg);
+      const msg = data?.error?.message || `${L('Erreur', 'Error')} ${res.status}`;
+      throw new Error(res.status === 400 || res.status === 403 ? L(`Clé ou modèle refusé : ${msg}`, `Key or model rejected: ${msg}`) : msg);
     }
     const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
-    if (!text) throw new Error('Réponse vide du modèle.');
+    if (!text) throw new Error(L('Réponse vide du modèle.', 'Empty reply from the model.'));
     return text;
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error('Le coach met trop de temps à répondre. Réessaie.');
-    if (!navigator.onLine) throw new Error('Hors-ligne : le coach IA a besoin d’une connexion.');
+    if (e.name === 'AbortError') throw new Error(L('Le coach met trop de temps à répondre. Réessaie.', 'The coach is taking too long to reply. Try again.'));
+    if (!navigator.onLine) throw new Error(L('Hors-ligne : le coach IA a besoin d’une connexion.', 'Offline: the AI coach needs a connection.'));
     throw e;
   } finally {
     clearTimeout(timer);
@@ -137,6 +138,6 @@ export const ticketToWorkout = (t) => ({
   kind: { WORK_GYM: 'gym', CONCEPT2: 'rower', CORE_SHIELD: 'floor', SWIM: 'swim', HIKE: 'hike' }[t.type] || 'other',
   title: t.title,
   durationMin: t.durationMin,
-  notes: t.notes ? `${t.notes} (coach IA)` : 'Proposée par le coach IA'
+  notes: t.notes ? `${t.notes} (${L('coach IA', 'AI coach')})` : L('Proposée par le coach IA', 'Suggested by the AI coach')
 });
 
