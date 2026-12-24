@@ -1,50 +1,51 @@
 # Health OS
 
-Coach sport-santé personnel (PWA) : musculation **Spine-First** pour protéger L4-L5, rameur Concept2 à basse cadence, routine dos du soir. Tout est stocké sur le téléphone et l’app fonctionne **100 % hors-ligne**.
+Une appli pour **s’entraîner sans réveiller un dos fragile** (L4-L5). Chaque matin tu notes ton dos de 0 à 10, elle te donne une seule séance, et ta note du lendemain juge cette séance.
 
-## Les 4 onglets
+PWA en français et en anglais, 100 % hors-ligne, sans compte : tout reste sur le téléphone.
 
-| Onglet | Contenu |
+## L’écran
+
+- **La question du matin.** Dos de 0 à 10, puis le temps disponible (10, 20 ou 35 min) et le lieu (salle ou maison).
+- **La séance du jour.** Chaque mouvement est montré par une figure animée et une phrase simple ; le nom vient ensuite. Toucher une carte ouvre la fiche : matériel et comment le reconnaître, mise en place, étapes, respiration, erreurs, remplaçants.
+- **La colonne.** Une vertèbre par jour, aujourd’hui à la base. Largeur : minutes d’entraînement. Couleur : ton dos le lendemain matin. La toucher ouvre le journal, où l’on corrige une note ou supprime une séance.
+- **Ce que ton dos m’apprend.** Des comptes (« 3 fois sur 4 »), affichés à partir de 5 séances suivies d’une réponse.
+
+## La séance
+
+Un mouvement à la fois. Les trois premières fois, sa démonstration s’affiche avant de commencer (« Je le connais » la masque). Un tap termine une série : *Facile / Bien / Dur*. Minuteurs automatiques, annonces vocales, écran allumé, reprise après fermeture. « Ça fait mal » arrête le mouvement et l’allège la fois suivante.
+
+## Les règles (`js/brain.js`)
+
+| Situation | Effet |
 | --- | --- |
-| **Aujourd’hui** | Semaine en un coup d’œil (jours actifs + objectifs 3 muscu / 2 rameur / 7 sol), check-in dos en 1 tap, prochaine séance avec les **charges cibles déjà calculées**, rituels du jour (routine sol, finisher rameur, sas bureau) à lancer ou valider en 1 tap, ajout d’une activité libre (natation, rando, etc.). |
-| **Programme** | Semaine type, fiches complètes Muscu A / B (consignes, matériel, alternatives, prochaine cible), protocole rameur, feuille de route 12 paliers, routines sol et bureau, bilan biomécanique. |
-| **Progrès** | Anneaux d’objectifs de la semaine, statistiques sur 30 jours, graphique des 8 dernières semaines, courbe de charge par exercice, puissance/SPI rameur, poids et cible protéines, journal détaillé (touche une séance pour le détail ou la supprimer). |
-| **Profil** | Poids de corps, durée de repos, sons / vibrations / voix, thème (auto, clair, sombre), coach IA, export / import / effacement des données. |
+| Dos à 6 ou plus | Respiration et mouvements au sol, rien d’autre |
+| Dos à 4–5, ou montée nette depuis la veille | Mouvements à faible contrainte lombaire, mêmes charges |
+| Toutes les séries réussies **et** dos tranquille le lendemain | Charge +1 cran |
+| Dos moins bien le lendemain (+2 points, à 3 ou plus) | Seuls les suspects sont allégés : les mouvements les plus contraignants du jour et ceux qui venaient de monter |
+| Dos à peine moins bien (4 → 5) | Rien n’augmente |
+| Deux réveils de suite avec le même mouvement | Retour au mouvement plus doux de sa famille |
+| Plusieurs séances propres (3 au poids du corps, 4 avec charge) | Passage au mouvement suivant |
+| Séance réussie mais pas de réponse le lendemain | Charge maintenue |
+| Trois jours d’entraînement d’affilée | Soin du dos |
 
-## Langue FR / EN
+Le rameur suit une seule feuille de route, de 70–80 W à 170–180 W, à 18–20 coups/min. Départ à 80–90 W : +1 palier après deux séances bien passées, −1 après un réveil.
 
-Bouton **FR | EN** en haut de chaque onglet (et dans les modes séance, et Profil → Langue) : toute l’app bascule instantanément, sans rechargement. Langue par défaut : celle du téléphone. Les titres déjà enregistrés sont traduits à l’affichage.
+Tout est recalculé depuis l’historique : corriger une note ou supprimer une séance corrige la suite.
 
-## Guide des exercices
-
-Chaque exercice (muscu, alternatives, rameur, routines sol et bureau) a une **animation** (bonhomme qui montre la position de départ puis d’arrivée) et une fiche : mise en place, mouvement pas à pas, respiration, erreurs à éviter, règle Spine-First. Accès : onglet Programme → *Guide des exercices*, touche un exercice dans la carte du jour, bouton « Comment faire ? » pendant la séance (l’animation y est aussi affichée en direct). Une carte « Ta première séance » explique le déroulé tant qu’aucune muscu n’a été faite.
-
-## Modes séance plein écran
-
-- **Muscu** : un exercice à la fois, grandes commandes charge/reps, consigne et alternative « machine prise ? ». On valide chaque série par son ressenti (*Facile / Parfait / Dur*) : la série suivante est ajustée automatiquement. Supersets : 20 s d’enchaînement entre A et B, repos complet (45 s par défaut) en fin de tour. Annuler / passer une série, récapitulatif avant enregistrement, séance reprise automatiquement si l’app est fermée.
-- **Rameur** : échauffement 3 min pieds libres puis 10 × (1′ effort / 1′ repos), bips et annonces à chaque phase, pause, puis saisie des watts/cadence moyens (SPI calculé).
-- **Routines sol / bureau / décompression** : minuteurs pour les tenues, suivi des côtés et des séries.
-
-Les minuteurs reposent sur l’heure réelle : ils restent justes même écran verrouillé. L’écran reste allumé pendant une séance (Wake Lock).
-
-## Moteur de progression
-
-- Charges de départ prudentes calculées à partir du poids de corps.
-- **Double progression** : toutes les séries au haut de la fourchette → +1 palier de charge et retour au bas de la fourchette ; sinon +1 rep visée ; séance difficile → charge allégée.
-- Check-in **Tendu** : charges maintenues. **Douleur** : la séance muscu est remplacée par le protocole décompression (sas bureau + routine sol).
-
-## Coach IA (optionnel)
-
-Ajoute une clé API Gemini (gratuite sur aistudio.google.com) dans **Profil → Coach IA**. Le coach connaît ton programme, ton état du jour et tes dernières séances ; il peut proposer une séance à enregistrer en 1 tap. La clé reste sur l’appareil et n’est envoyée qu’à l’API Google.
+Ce n’est pas un outil médical. Douleur dans la jambe, engourdissement ou faiblesse : l’appli suspend les séances et renvoie vers un professionnel.
 
 ## Installation
 
-1. Ouvre le site dans Safari (iOS) ou Chrome (Android).
-2. **Partager → Sur l’écran d’accueil** (iOS) ou **⋮ → Installer l’application** (Android).
+Ouvre le site dans Safari (**Partager → Sur l’écran d’accueil**) ou Chrome (**⋮ → Installer l’application**). Pense à exporter une sauvegarde de temps en temps (Réglages).
 
 ## Technique
 
-- HTML/CSS/JavaScript natif (modules ES), **aucune dépendance ni étape de build** : il suffit de servir le dossier (GitHub Pages).
-- `js/data.js` programmes · `js/engine.js` progression · `js/store.js` état et stockage · `js/views.js` écrans · `js/runners.js` modes séance · `js/coach.js` coach IA · `js/i18n.js` langue FR/EN · `js/guides.js` animations et fiches exercices · `js/app.js` démarrage et actions.
-- Données dans `localStorage` (clés `health_os_*`) — les données des versions précédentes sont reprises automatiquement. L’export JSON contient séances, charges, pesées et réglages (sans la clé API).
-- Test local : `python3 -m http.server` puis http://localhost:8000.
+HTML, CSS et modules JavaScript natifs : aucune dépendance, aucun build, GitHub Pages sert le dossier tel quel.
+
+- `js/brain.js` règles (fonctions pures) · `js/moves.js` mouvements, échelles, rameur · `js/guides.js` figures et fiches · `js/spine.js` la colonne · `js/home.js` écran et feuilles · `js/session.js` mode séance · `js/store.js` données · `js/app.js` actions
+- Données : `localStorage`, clés `health_os_*`. Les séances, charges et pesées des versions précédentes sont reprises.
+- Tests : `npm test` (règles) et `node test/e2e.cjs` (parcours complets, nécessite Playwright).
+- En local : `python3 -m http.server`, puis http://localhost:8000.
+- À chaque modification de fichiers, incrémenter `CACHE` dans `sw.js`.
+- Police Archivo, licence OFL (`fonts/OFL.txt`).
