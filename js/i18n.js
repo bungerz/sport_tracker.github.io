@@ -13,6 +13,7 @@ function initialLang() {
     const saved = localStorage.getItem(KEY);
     if (LANGS.includes(saved)) return saved;
   } catch (e) { /* ignore */ }
+  const navigator = globalThis.navigator || {};
   const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'fr';
   return /^fr\b/i.test(nav) ? 'fr' : 'en';
 }
@@ -28,7 +29,7 @@ export function setLang(l) {
   if (!LANGS.includes(l) || l === lang) return;
   lang = l;
   try { localStorage.setItem(KEY, l); } catch (e) { /* ignore */ }
-  document.documentElement.lang = l;
+  if (globalThis.document) document.documentElement.lang = l;
   listeners.forEach((fn) => fn(l));
 }
 export const onLangChange = (fn) => { listeners.push(fn); };
@@ -49,4 +50,4 @@ export function resolve(v) {
   return v;
 }
 
-document.documentElement.lang = lang;
+if (globalThis.document) document.documentElement.lang = lang;
