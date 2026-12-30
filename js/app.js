@@ -2,188 +2,183 @@
 // Point d'entrée : rendu, actions, cycle de vie
 // ============================================================
 
-import { S, commit, persist, setRenderer, addWorkout, deleteWorkout, exportData, importData, resetAll } from './store.js';
-import { render, feedback, toast, dayKey, fromKey, clamp } from './lib.js';
-import { homeView, sheetView, todaysPlan } from './home.js';
-import { startSession, sessionView, runAction, swapInRun, reviveSession, tick } from './session.js';
-import { activities, move } from './moves.js';
-import { careItems, zoneOf, buildLog } from './brain.js';
-import { backColor, backWord } from './spine.js';
+import { S, commit, persist, setRenderer, addEntry, removeEntry, exportData, importData, resetAll } from './store.js';
+import { render, feedback, toast, dayKey, fromKey, addDays, clamp } from './lib.js';
 import { L, setLang, onLangChange } from './i18n.js';
+import { todayView, routeView, movesView, setupView, sheetView, tabs, plan } from './views.js';
+import { startMoves, startRow, startWalk, startBreak, sessionView, runAction, revive, tick, beat } from './session.js';
+import { mountFigures } from './figures.js';
+import { stones, marksOf } from './route.js';
+import { newTrial, trialResult, trialWeek } from './engine.js';
+import { kindName, LOGGABLE } from './moves.js';
+import { buildIcs } from './calendar.js';
 
 const root = document.getElementById('app');
-let lastSheet = '';
-let lastPhase = '';
+let was = { sheet: '', view: '' };
 
 // ---------- Rendu ----------
 function draw() {
-  Object.assign(feedback.settings, { sound: S.settings.sound, haptics: S.settings.haptics, voice: S.settings.voice });
-  const key = S.sheet ? `${S.sheet.type}|${S.sheet.id || ''}` : '';
-  const phase = S.run ? `${S.run.phase}|${S.run.idx}` : 'home';
-  const keep = {
-    sheet: key && key === lastSheet ? root.querySelector('.sheet-body')?.scrollTop : null,
-    body: phase === lastPhase ? root.querySelector('.r-body')?.scrollTop : 0
-  };
-  const focus = document.activeElement?.closest?.('[data-act]');
-  const focusSel = focus && `[data-act="${CSS.escape(focus.dataset.act)}"]${focus.dataset.v != null ? `[data-v="${CSS.escape(focus.dataset.v)}"]` : ''}`;
-
-  root.innerHTML = render(sessionView() || homeView()) + render(sheetView());
+  Object.assign(feedback.settings, { sound: S.set.sound, haptics: S.set.haptics, voice: S.set.voice });
+  if (!S.ready && !S.setup) S.setup = { step: 0, dest: S.dest, walk: S.base.walk, gym: S.set.gym, home: S.set.home, rower: S.set.rower, bw: S.bw };
+  if (S.ready && !S.run) celebrate();
+  const sheet = S.sheet ? `${S.sheet.type}|${S.sheet.id || ''}` : '', view = S.run ? `run|${S.run.phase}|${S.run.i ?? ''}` : S.setup ? `setup|${S.setup.step}` : S.tab;
+  const top = sheet && sheet === was.sheet ? root.querySelector('.sheet-body')?.scrollTop : 0;
+  const el = document.activeElement?.closest?.('[data-act]'), sel = el && `[data-act="${CSS.escape(el.dataset.act)}"]${el.dataset.v != null ? `[data-v="${CSS.escape(el.dataset.v)}"]` : ''}`;
+  const page = S.run ? sessionView() : S.setup ? setupView() : [{ today: todayView, route: routeView, moves: movesView }[S.tab](), tabs()];
+  root.innerHTML = render(page) + render(sheetView());
+  root.classList.toggle('still', sheet === was.sheet);
   document.body.classList.toggle('lock', !!S.run || !!S.sheet);
-  root.classList.toggle('still', key === lastSheet);
-
   const body = root.querySelector('.sheet-body');
-  if (body) {
-    if (keep.sheet != null) body.scrollTop = keep.sheet;
-    else if (S.sheet.type === 'history') body.scrollTop = body.scrollHeight; // aujourd'hui est à la base
-  }
-  const rb = root.querySelector('.r-body');
-  if (rb && keep.body) rb.scrollTop = keep.body;
-  if (key && key !== lastSheet) root.querySelector('.sheet header button')?.focus({ preventScroll: true });
-  else if (focusSel) root.querySelector(focusSel)?.focus({ preventScroll: true });
-  if (phase !== lastPhase && (phase === 'home' || lastPhase === 'home')) window.scrollTo(0, 0);
-  lastSheet = key;
-  lastPhase = phase;
-  syncWakeLock(!!S.run);
+  if (body && top) body.scrollTop = top;
+  if (sheet && sheet !== was.sheet) root.querySelector('.sheet header button')?.focus({ preventScroll: true });
+  else if (sel) root.querySelector(sel)?.focus({ preventScroll: true });
+  if (view !== was.view) window.scrollTo(0, 0);
+  was = { sheet, view };
+  mountFigures(root, beat());
+  syncWake(!!S.run);
   syncTicker();
 }
 setRenderer(draw);
 
-// ---------- Écran allumé pendant une séance ----------
-let wakeLock = null;
-async function syncWakeLock(want) {
-  try {
-    if (want && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => { wakeLock = null; });
-    } else if (!want && wakeLock) {
-      await wakeLock.release();
-      wakeLock = null;
-    }
-  } catch (e) { wakeLock = null; }
+/** Une pierre vient d'être posée : on la montre une fois. */
+function celebrate() {
+  const got = stones(S), fresh = Object.keys(got).filter((id) => !S.seen[id]);
+  for (const m of marksOf(S)) if (!got[m.id]) delete S.seen[m.id];
+  if (!fresh.length || S.sheet) return;
+  fresh.forEach((id) => { S.seen[id] = 1; });
+  S.sheet = { type: 'stone', ids: fresh };
+  feedback.success();
+  persist();
 }
+const hush = () => Object.keys(stones(S)).forEach((id) => { S.seen[id] = 1; });
 
-// ---------- Horloge ----------
+// ---------- Écran allumé pendant une séance ----------
+let wake = null;
+async function syncWake(want) {
+  try {
+    if (want && !wake && 'wakeLock' in navigator && document.visibilityState === 'visible' && S.run?.kind !== 'walk') {
+      wake = await navigator.wakeLock.request('screen');
+      wake.addEventListener('release', () => { wake = null; });
+    } else if (!want && wake) { await wake.release(); wake = null; }
+  } catch (e) { wake = null; }
+}
 let ticker = null;
 function syncTicker() {
   if (S.run && !ticker) ticker = setInterval(() => { if (tick()) commit(); }, 250);
   else if (!S.run && ticker) { clearInterval(ticker); ticker = null; }
 }
-
-function rollDay() {
-  if (S.day === dayKey()) return false;
-  Object.assign(S, { day: dayKey(), editBack: false, draftBack: null, force: null, swaps: {}, again: false });
-  return true;
-}
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return persist();
-  const changed = rollDay();
+  const changed = S.day !== dayKey();
+  if (changed) Object.assign(S, { day: dayKey(), force: null, swaps: {}, open: null, after: false });
   if (changed || S.run) { tick(); draw(); }
 });
 
 // ---------- Actions ----------
-const reset = () => { S.force = null; S.swaps = {}; };
+const save = (blob, name) => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+const setPlace = (o, v) => { o.gym = v !== 'home'; o.home = v !== 'gym'; };
+const setAnswer = (day, f) => { S.days[day] = { f }; };
+function startFlare() {
+  setAnswer(S.day, 2);
+  Object.assign(S, { flare: { since: S.day }, trial: null, force: null, open: null });
+}
 
 const actions = {
-  answer() {
-    S.back[S.day] = Number(root.querySelector('[data-input="back"]')?.value ?? S.draftBack ?? 2);
-    S.draftBack = null;
-    S.editBack = false;
-    reset();
+  tab(v) { if (S.tab === v) window.scrollTo({ top: 0, behavior: 'smooth' }); S.tab = v; commit(); },
+  open(v) { S.open = v; feedback.tap(); commit(); },
+  answer(v) { setAnswer(S.day, Number(v)); S.after = v === '2' && !S.flare && !S.stop; S.sheet = null; feedback.tap(); commit(); },
+  dayF(v) { const [k, f] = v.split('|'); if (S.days[k]?.f === Number(f)) delete S.days[k]; else setAnswer(k, Number(f)); feedback.tap(); commit(); },
+  after(v) {
+    Object.assign(S, { after: false, sheet: null });
+    if (v === 'flare') { startFlare(); S.tab = 'today'; }
+    if (v === 'leg') { setAnswer(S.day, 2); S.stop = { since: S.day }; }
+    commit();
+    window.scrollTo(0, 0);
+  },
+  resume() { S.stop = null; commit(); },
+  flareEnd() {
+    if (S.flare.since < S.day) S.flares.push({ from: S.flare.since, to: S.day });
+    S.flare = null;
+    commit();
+    toast(L('On repart doucement.', 'Back on the trail, gently.'), 'ok');
+  },
+  trialStart(v) { Object.assign(S, { trial: newTrial(v, S.day), sheet: null, tab: 'today' }); commit(); toast(L(`Essai lancé : ${kindName(v).toLowerCase()}, semaine 1 ${trialWeek(S.trial, S.day).on ? 'avec' : 'sans'}.`, `Trial started: ${kindName(v).toLowerCase()}, week 1 ${trialWeek(S.trial, S.day).on ? 'with' : 'without'}.`), 'ok'); },
+  trialNo(v) { S.trials.unshift({ kind: v, end: S.day, r: { verdict: 'short', b1: 0, n1: 0, b2: 0, n2: 0 }, no: true }); commit(); },
+  trialStop() { if (!confirm(L('Abandonner cet essai ?', 'Drop this trial?'))) return; Object.assign(S, { trial: null, sheet: null }); commit(); },
+  trialEnd(v) {
+    const { kind } = S.trial;
+    S.trials.unshift({ kind, end: S.day, r: trialResult(S, S.trial) });
+    if (v === 'drop') S.avoid[kind] = dayKey(addDays(fromKey(S.day), 42));
+    S.trial = null;
+    commit();
+  },
+
+  min(v) { S.set.min = Number(v); feedback.tap(); commit(); },
+  place(v) { S.set.place = v; S.swaps = {}; feedback.tap(); commit(); },
+  force(v) { Object.assign(S, { force: v, swaps: {}, sheet: null, open: 'main', tab: 'today' }); if (v === 'row' && S.set.rower !== 'both') S.set.place = S.set.rower; commit(); },
+  start() { const m = plan().items.find((i) => i.id === 'main'); if (m.type === 'row') startRow(m); else startMoves(m, S.set.place); commit(); },
+  walk(v) { const [m, w] = v.split('|').map(Number); startWalk(m, w); commit(); },
+  break(v) { startBreak(Number(v)); commit(); },
+
+  sheet(v) {
+    const [type, id, ctx, from] = v.split('|');
+    const back = S.sheet && ['mark', 'settings'].includes(S.sheet.type) ? S.sheet : null;
+    S.sheet = { type, id, ctx, from, back, ...(type === 'calendar' ? { breaks: ['10:30', '14:30', '16:30'], train: [1, 4], at: '18:30', long: 5 } : {}) };
     feedback.tap();
     commit();
   },
-  editBack() { S.editBack = true; commit(); },
-  setBack(v) {
-    const [day, n] = v.split('|');
-    if (S.back[day] === Number(n)) delete S.back[day]; else S.back[day] = Number(n);
-    feedback.tap();
-    commit();
-  },
-  flag() { S.flag = { since: S.day }; S.sheet = null; commit(); window.scrollTo(0, 0); },
-  unflag() { S.flag = null; commit(); },
-  unflagNow() { S.flag = null; commit(); },
-
-  minutes(v) { S.settings.minutes = Number(v); feedback.tap(); commit(); },
-  place(v) { S.settings.place = v; reset(); feedback.tap(); commit(); },
-
-  start() {
-    const plan = todaysPlan();
-    if (!plan) return;
-    startSession({ ...plan, planned: true }, S.settings.place);
-    commit();
-  },
-  startCare() {
-    startSession({ kind: 'care', zone: zoneOf(S.back, S.day) || 'green', items: careItems('floor', buildLog(S), S.day) }, S.settings.place);
-    commit();
-  },
-  force(v) { S.force = v; S.swaps = {}; S.sheet = null; commit(); },
-  againToday() { S.again = true; S.sheet = null; commit(); window.scrollTo(0, 0); },
-
-  sheet(v) { S.sheet = { type: v }; commit(); },
+  mark(v) { S.sheet = { type: 'mark', id: v }; commit(); },
   close() { S.sheet = S.sheet?.back || null; commit(); },
-  moreDays() { S.sheet.days = (S.sheet.days || 45) + 60; commit(); },
-  guide(v) {
-    const [id, ctx] = v.split('|');
-    const from = S.sheet?.type === 'library' ? S.sheet : null; // la croix ramène à la bibliothèque
-    S.sheet = { type: 'guide', id, ctx: ctx || 'lib', back: from };
-    feedback.tap();
+  older() { S.sheet.n = (S.sheet.n || 40) + 60; commit(); },
+  own(v) { if (S.own[v]) delete S.own[v]; else { S.own[v] = S.day; S.sheet = null; } commit(); },
+  dest(v) { S.dest = v; hush(); S.sheet = null; commit(); window.scrollTo(0, 0); },
+  swap(v) { const [a, b] = v.split('|'); if (a === b) delete S.swaps[a]; else S.swaps[a] = b; S.sheet = null; commit(); },
+  skipMove(v) { if (S.skip[v]) delete S.skip[v]; else { S.skip[v] = true; toast(L('Mis de côté.', 'Set aside.')); } S.swaps = {}; S.sheet = null; commit(); },
+
+  log(v) { const [kind, min, w, day] = v.split('|'); S.sheet = { type: 'log', kind, min: Number(min), kg: Number(w), day: day || S.day }; commit(); },
+  logKind(v) { S.sheet.kind = v; S.sheet.min = LOGGABLE.find(([k]) => k === v)[1]; commit(); },
+  logSet(v) { const [k, d] = v.split('|'), s = S.sheet; s[k] = clamp((s[k] ?? (k === 'watts' ? 80 : 0)) + Number(d), k === 'min' ? 5 : 0, k === 'min' ? 900 : k === 'kg' ? 40 : 600); feedback.tap(); commit(); },
+  logDay(v) { S.sheet.day = v; commit(); },
+  logSave() {
+    const s = S.sheet;
+    addEntry({ kind: s.kind, min: s.min, ...(['walk', 'hike'].includes(s.kind) && s.kg ? { kg: s.kg } : {}), ...(s.kind === 'row' ? { watts: s.watts || 80 } : {}) }, s.day === S.day ? new Date() : fromKey(s.day));
+    Object.assign(S, { sheet: null, force: null });
+    toast(L(`${kindName(s.kind)} : noté.`, `${kindName(s.kind)}: logged.`), 'ok');
     commit();
   },
-  swap(v) {
-    const [from, to, ctx] = v.split('|');
-    if (ctx === 'run') swapInRun(from, to);
-    else {
-      const origin = Object.keys(S.swaps).find((k) => S.swaps[k] === from) || from;
-      if (origin === to) delete S.swaps[origin]; else S.swaps[origin] = to;
-    }
-    S.sheet = null;
-    toast(L(`Remplacé par : ${move(to).name}`, `Swapped for: ${move(to).name}`), 'ok');
-    commit();
-  },
-  skipMove(v) {
-    if (S.settings.skip[v]) delete S.settings.skip[v];
-    else { S.settings.skip[v] = true; if (S.sheet?.type === 'guide') S.sheet = null; toast(L('Je ne te le proposerai plus.', 'I won’t suggest it any more.')); }
-    S.swaps = {};
-    commit();
-  },
-  addKind(v) { S.sheet.kind = v; commit(); },
-  delete(v) {
-    if (!confirm(L('Supprimer cette séance ?', 'Delete this session?'))) return;
-    deleteWorkout(v);
-    toast(L('Séance supprimée', 'Session deleted'));
-    commit();
-  },
+  del(v) { if (!confirm(L('Supprimer cette activité ?', 'Delete this activity?'))) return; removeEntry(v); commit(); },
+
+  calDay(v) { const n = Number(v), t = S.sheet.train; S.sheet.train = t.includes(n) ? t.filter((x) => x !== n) : [...t, n]; commit(); },
+  calLong(v) { S.sheet.long = v === '' ? null : Number(v); commit(); },
+  calSave() { const { breaks, train, at, long } = S.sheet; save(new Blob([buildIcs({ breaks: breaks.filter(Boolean), train, at: at || '18:30', long, url: location.href.split(/[?#]/)[0] })], { type: 'text/calendar' }), 'cairn.ics'); toast(L('Ouvre le fichier pour l’ajouter à ton calendrier.', 'Open the file to add it to your calendar.'), 'ok'); },
 
   lang(v) { setLang(v); },
-  rower(v) { S.settings.rower = v; commit(); },
-  rest(v) { S.settings.restSec = Number(v); commit(); },
-  toggle(k) {
-    S.settings[k] = !S.settings[k];
-    commit();
-    if (!S.settings[k]) return;
-    if (k === 'sound') feedback.tone(660, 0.2);
-    if (k === 'voice') feedback.say(L('Voix activée.', 'Voice on.'));
-    if (k === 'haptics') feedback.buzz(30);
-  },
-  bw(v) {
-    S.bodyweight = clamp(Math.round((S.bodyweight + Number(v)) * 2) / 2, 35, 250);
-    const today = S.day;
-    S.weightLog = [...S.weightLog.filter((e) => e.date !== today), { date: today, kg: S.bodyweight }].sort((a, b) => (a.date < b.date ? -1 : 1));
-    commit();
-  },
-  export() {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(exportData(), null, 2)], { type: 'application/json' }));
-    a.download = `health-os-${dayKey()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  },
-  wipe() {
-    if (!confirm(L('Effacer toutes tes séances, charges et notes du matin ? Exporte d’abord une sauvegarde.', 'Erase all your sessions, loads and morning ratings? Export a backup first.'))) return;
-    resetAll();
-    S.sheet = null;
+  where(v) { setPlace(S.set, v); if (v !== 'both') S.set.place = v; S.swaps = {}; commit(); },
+  rower(v) { S.set.rower = v; commit(); },
+  rest(v) { S.set.rest = Number(v); commit(); },
+  toggle(k) { S.set[k] = !S.set[k]; commit(); if (S.set[k] && k === 'sound') feedback.tone(660, 0.2); if (S.set[k] && k === 'voice') feedback.say(L('Voix activée.', 'Voice on.')); },
+  export() { save(new Blob([JSON.stringify(exportData(), null, 2)], { type: 'application/json' }), `cairn-${dayKey()}.json`); },
+  wipe() { if (!confirm(L('Effacer toutes tes séances et tes pierres ? Exporte d’abord une sauvegarde.', 'Erase all your sessions and stones? Export a backup first.'))) return; resetAll(); commit(); },
+
+  setup(v) {
+    const [k, x] = v.split('|'), u = S.setup;
+    if (k === 'step') u.step = Number(x);
+    else if (k === 'place') setPlace(u, x);
+    else if (k === 'bw') u.bw = clamp(u.bw + Number(x), 35, 250);
+    else if (k === 'end') {
+      Object.assign(S, { ready: true, dest: u.dest, base: { walk: u.walk }, bw: u.bw, since: S.day, setup: null, tab: 'today' });
+      Object.assign(S.set, { gym: u.gym, home: u.home, rower: u.rower, place: u.gym ? (u.home ? S.set.place : 'gym') : 'home' });
+      hush();
+      feedback.success();
+    } else u[k] = k === 'walk' ? Number(x) : x;
     commit();
   }
 };
@@ -193,69 +188,38 @@ root.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   feedback.unlock();
-  const act = el.dataset.act;
-  if (act.startsWith('r:')) return runAction(act.slice(2), el.dataset.v);
-  if (actions[act]) { e.preventDefault(); actions[act](el.dataset.v); }
+  const { act, v } = el.dataset;
+  if (act.startsWith('r:')) return runAction(act.slice(2), v);
+  if (Object.hasOwn(actions, act)) { e.preventDefault(); actions[act](v); }
 });
-
-root.addEventListener('input', (e) => {
-  if (e.target.dataset.input !== 'back') return;
-  const v = Number(e.target.value);
-  S.draftBack = v; // pas de redessin : le doigt est encore sur le curseur
-  document.getElementById('score').textContent = v;
-  document.getElementById('score-word').textContent = backWord(v);
-  e.target.setAttribute('aria-valuetext', `${v}, ${backWord(v)}`);
-  e.target.closest('.ask').style.setProperty('--now', backColor(v));
+// Le contour de sélection ne sert qu'au clavier
+addEventListener('pointerdown', () => document.body.classList.add('ptr'), true);
+addEventListener('keydown', () => document.body.classList.remove('ptr'), true);
+root.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('g[data-act]')) { e.preventDefault(); actions[e.target.dataset.act](e.target.dataset.v); }
 });
-
-root.addEventListener('submit', (e) => {
-  const form = e.target.closest('form[data-form="add"]');
-  if (!form) return;
-  e.preventDefault();
-  const data = Object.fromEntries(new FormData(form).entries());
-  const a = activities().find((x) => x.id === (S.sheet.kind || 'swim'));
-  const fields = { type: a.type, kind: a.id, title: a.name, durationMin: clamp(Number(data.minutes) || a.minutes, 1, 600), place: S.settings.place };
-  if (data.watts) fields.watts = Number(data.watts);
-  addWorkout(fields, !data.day || data.day === dayKey() ? new Date() : fromKey(data.day));
-  S.sheet = null;
-  toast(L(`${a.name} : noté.`, `${a.name}: logged.`), 'ok');
-  commit();
-});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sheet) actions.close(); });
 
 root.addEventListener('change', async (e) => {
-  if (e.target.dataset.input !== 'import') return;
+  const { input, k } = e.target.dataset;
+  if (input === 'logday') { if (e.target.value && e.target.value <= S.day) actions.logDay(e.target.value); return; }
+  if (input === 'cal') { const [a, i] = k.split('|'); if (i == null) S.sheet[a] = e.target.value; else S.sheet[a][i] = e.target.value; return; }
+  if (input !== 'import') return;
   const file = e.target.files?.[0];
   if (!file) return;
   try {
-    const data = JSON.parse(await file.text());
-    if (S.workouts.length && !confirm(L('Remplacer les données de ce téléphone par cette sauvegarde ?', 'Replace the data on this phone with this backup?'))) { e.target.value = ''; return; }
+    const next = JSON.parse(await file.text());
+    if (S.log.length && !confirm(L('Remplacer les données de ce téléphone par cette sauvegarde ?', 'Replace the data on this phone with this backup?'))) { e.target.value = ''; return; }
     const before = structuredClone(exportData());
     let n;
-    try {
-      n = importData(data);
-      commit();
-    } catch (err) { // on remet tout comme avant
-      importData(before);
-      commit();
-      throw err;
-    }
-    toast(L(`${n} séances importées`, `${n} sessions imported`), 'ok');
-  } catch (err) {
-    toast(L('Fichier illisible : rien n’a changé.', 'Unreadable file: nothing changed.'), 'err');
-  }
+    try { n = importData(next); hush(); commit(); } catch (err) { importData(before); commit(); throw err; }
+    toast(L(`${n} ${n > 1 ? 'séances importées' : 'séance importée'}`, `${n} ${n > 1 ? 'sessions' : 'session'} imported`), 'ok');
+  } catch (err) { toast(L('Fichier illisible : rien n’a changé.', 'Unreadable file: nothing changed.'), 'err'); }
 });
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && S.sheet) actions.close();
-});
-
 onLangChange(() => commit());
 
 // ---------- Démarrage ----------
-reviveSession();
-try { draw(); } catch (e) { S.run = null; S.sheet = null; draw(); } // une séance abîmée ne bloque jamais l'app
+revive();
+try { draw(); } catch (e) { console.error(e); Object.assign(S, { run: null, sheet: null }); draw(); } // une séance abîmée ne bloque jamais l'app
 navigator.storage?.persist?.().catch(() => {});
-
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
-}
+if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

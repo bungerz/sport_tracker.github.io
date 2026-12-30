@@ -1,15 +1,14 @@
 // ============================================================
-// Guides d'exécution : figure animée (2 positions) + consignes pas à pas
-// Les figures sont des bonshommes vus de profil, dessinés en SVG.
+// Fiches des mouvements : poses de la figure + consignes pas à pas.
+// Le dessin et l'animation sont dans figures.js.
 // Articulations : h tête · n cou/épaule · p hanche · e coude · w main
-// k genou · f pied (1 = côté proche, 2 = côté éloigné, plus pâle)
-// t1/t2 (optionnels) : pointe du pied, f devient alors la cheville
-// toe: [dx1, dx2] : raccourci, pointe à dx du pied sur la même hauteur
-// s1/s2, q1/q2 (optionnels) : épaules / hanches écartées pour les vues de face.
+// k genou · f cheville · t pointe du pied (1 = côté proche, 2 = éloigné)
+// s1/s2, q1/q2 (vues de face) : épaules / hanches écartées.
+// dir : 1 = regarde vers la droite debout, -1 = vers la gauche, 0 = de face.
+// alt : le mouvement alterne les côtés. flat : bras hors du plan de vue.
 // ============================================================
 
-import { T, L, resolve } from './i18n.js';
-import { html, raw } from './lib.js';
+import { T, resolve } from './i18n.js';
 
 // ------------------------------------------------------------
 // Accessoires statiques réutilisables
@@ -28,8 +27,9 @@ const G = {
     muscles: T('Haut du dos, grand dorsal, arrière d’épaule, biceps', 'Upper back, lats, rear shoulders, biceps'),
     labels: [T('Bras tendus', 'Arms long'), T('Coudes vers les hanches', 'Elbows to hips')],
     fig: {
+      dir: 1,
       props: [FLOOR, ...benchIncline(66, 112, 126, 80), { t: 'db', at: 'w1' }],
-      a: { h: [133, 66], n: [123, 72], p: [72, 100], e1: [124, 93], w1: [124, 113], e2: [120, 93], w2: [120, 113], k1: [60, 119], f1: [48, 135], k2: [56, 120], f2: [42, 135] },
+      a: { h: [133, 66], n: [123, 72], p: [72, 100], e1: [124, 93], w1: [124, 113], e2: [120, 93], w2: [120, 113], k1: [60, 116], f1: [46, 129], t1: [55, 136], k2: [56, 117], f2: [40, 129], t2: [49, 136] },
       b: { e1: [104, 62], w1: [106, 83], e2: [102, 64], w2: [104, 84] }
     },
     setup: T('Règle le banc à 30–45°. Allonge-toi sur le ventre, poitrine sur le dossier, menton juste au-dessus. Pieds au sol, un haltère dans chaque main, bras pendants.',
@@ -53,6 +53,7 @@ const G = {
     muscles: T('Haut des pectoraux, avant d’épaule, triceps', 'Upper chest, front shoulders, triceps'),
     labels: [T('Haltères à la poitrine', 'Weights at chest'), T('Pousse vers le plafond', 'Press to the ceiling')],
     fig: {
+      dir: 1, flat: true,
       props: [FLOOR, { t: 'line', a: [46, 76], b: [96, 106], w: 7 }, { t: 'line', a: [96, 106], b: [126, 106], w: 7 }, { t: 'line', a: [100, 108], b: [100, 137], w: 3 }, { t: 'db', at: 'w1' }],
       a: { h: [52, 66], n: [60, 73], p: [98, 98], e1: [73, 91], w1: [79, 71], e2: [70, 91], w2: [76, 71], k1: [128, 97], f1: [132, 135], k2: [125, 98], f2: [138, 135] },
       b: { e1: [62, 52], w1: [64, 31], e2: [58, 52], w2: [60, 31] }
@@ -77,6 +78,7 @@ const G = {
     muscles: T('Fessiers, quadriceps (jambe avant)', 'Glutes, quads (front leg)'),
     labels: [T('Debout', 'Standing'), T('Descends le genou arrière', 'Drop the back knee')],
     fig: {
+      dir: -1,
       toe: [-9, 0],
       props: [FLOOR, box(140, 112, 44, 25), { t: 'db', at: 'w1' }],
       a: { h: [109, 30], n: [108, 41], p: [110, 82], e1: [108, 62], w1: [108, 82], e2: [106, 62], w2: [106, 82], k1: [95.1, 106.9], f1: [88, 135], k2: [123.2, 106.7], f2: [150, 110] },
@@ -104,6 +106,7 @@ const G = {
     muscles: T('Abdominaux profonds (anti-cambrure)', 'Deep abs (anti-arching)'),
     labels: [T('Table : bras et genoux en l’air', 'Tabletop: arms & knees up'), T('Allonge bras et jambe opposés', 'Reach opposite arm & leg')],
     fig: {
+      dir: 1, alt: true,
       props: [FLOOR, { t: 'line', a: [30, 136], b: [170, 136], w: 3, cls: 'mat' }],
       a: { h: [54, 126], n: [65, 128], p: [110, 128], e1: [66, 107], w1: [67, 86], e2: [63, 107], w2: [64, 86], k1: [112, 100], f1: [136, 100], k2: [110, 101], f2: [134, 101] },
       b: { e1: [48, 116], w1: [28, 120], k2: [136, 118], f2: [162, 124] }
@@ -129,10 +132,10 @@ const G = {
     labels: [T('Bras le long du corps', 'Arms by your sides'), T('Jusqu’à hauteur d’épaule', 'Up to shoulder height')],
     view: 'front',
     fig: {
+      dir: 0,
       props: [FLOOR, box(64, 98, 72, 8), { t: 'line', a: [70, 106], b: [70, 137], w: 3 }, { t: 'line', a: [130, 106], b: [130, 137], w: 3 }, { t: 'db', at: 'w1', v: true }, { t: 'db', at: 'w2', v: true }],
       a: { h: [100, 36], n: [100, 47], p: [100, 94], s1: [87, 50], s2: [113, 50], q1: [92, 94], q2: [108, 94], e1: [83, 72], w1: [82, 92], e2: [117, 72], w2: [118, 92], k1: [86, 104], f1: [86, 135], k2: [114, 104], f2: [114, 135] },
-      b: { e1: [66, 54], w1: [46, 57], e2: [134, 54], w2: [154, 57] },
-      both: true
+      b: { e1: [66, 54], w1: [46, 57], e2: [134, 54], w2: [154, 57] }
     },
     setup: T('Assis au bout d’un banc plat, pieds au sol. Un haltère léger dans chaque main, paumes vers le corps.',
       'Sit on the end of a flat bench, feet flat. A light dumbbell in each hand, palms facing in.'),
@@ -155,6 +158,7 @@ const G = {
     muscles: T('Grand dorsal, haut du dos, biceps', 'Lats, upper back, biceps'),
     labels: [T('Bras tendus', 'Arms straight'), T('Barre au haut de la poitrine', 'Bar to upper chest')],
     fig: {
+      dir: 1, flat: true,
       toe: [9, 9],
       props: [FLOOR, box(84, 107, 34, 6), { t: 'line', a: [100, 113], b: [100, 137], w: 3 }, { t: 'pad', a: [128, 94] }, { t: 'line', a: [160, 4], b: [160, 137], w: 4 }, { t: 'line', a: [104, 4], b: [160, 4], w: 3 }, { t: 'cable', from: [104, 4], to: 'w1' }, { t: 'bar', at: 'w1' }],
       a: { h: [94, 55], n: [96, 66], p: [100, 104], e1: [100, 44], w1: [103, 23], e2: [98, 44], w2: [101, 23], k1: [128, 102], f1: [130, 135], k2: [126, 103], f2: [126, 135] },
@@ -180,8 +184,9 @@ const G = {
     muscles: T('Épaules, triceps', 'Shoulders, triceps'),
     labels: [T('Haltères aux épaules', 'Weights at shoulders'), T('Pousse au-dessus de la tête', 'Press overhead')],
     fig: {
+      dir: 1, flat: true,
       toe: [9, 9],
-      props: [FLOOR, box(84, 107, 34, 6), { t: 'line', a: [110, 108], b: [104, 52], w: 7 }, { t: 'line', a: [100, 113], b: [100, 137], w: 3 }, { t: 'db', at: 'w1' }],
+      props: [FLOOR, box(84, 107, 34, 6), { t: 'line', a: [89, 108], b: [85, 56], w: 6 }, { t: 'line', a: [100, 113], b: [100, 137], w: 3 }, { t: 'db', at: 'w1' }],
       a: { h: [95, 51], n: [97, 62], p: [100, 103], e1: [106, 80], w1: [110, 60], e2: [103, 81], w2: [107, 61], k1: [128, 102], f1: [130, 135], k2: [126, 103], f2: [126, 135] },
       b: { e1: [102, 42], w1: [103, 22], e2: [99, 42], w2: [100, 22] }
     },
@@ -205,6 +210,7 @@ const G = {
     muscles: T('Ischio-jambiers (arrière des cuisses)', 'Hamstrings (back of thighs)'),
     labels: [T('Jambes tendues', 'Legs straight'), T('Talons sous le siège', 'Heels under the seat')],
     fig: {
+      dir: 1,
       props: [FLOOR, box(72, 104, 46, 6), { t: 'line', a: [76, 104], b: [70, 58], w: 7 }, { t: 'line', a: [96, 110], b: [96, 137], w: 3 }, { t: 'pad', a: [120, 92] }, { t: 'pad', at: 'f1', dy: -5 }],
       a: { h: [83, 49], n: [85, 60], p: [90, 100], e1: [92, 80], w1: [104, 90], e2: [90, 80], w2: [102, 90], k1: [120, 100], f1: [148, 104], k2: [118, 101], f2: [146, 105] },
       b: { f1: [112, 128], f2: [110, 129] }
@@ -229,7 +235,8 @@ const G = {
     muscles: T('Quadriceps, fessiers', 'Quads, glutes'),
     labels: [T('Jambes presque tendues', 'Legs almost straight'), T('Stop avant que le bassin décolle', 'Stop before hips lift')],
     fig: {
-      props: [FLOOR, { t: 'line', a: [44, 74], b: [80, 116], w: 7 }, { t: 'line', a: [80, 116], b: [98, 116], w: 7 }, { t: 'line', a: [70, 118], b: [70, 137], w: 3 }, { t: 'line', a: [100, 128], b: [186, 60], w: 3, cls: 'rail' }, { t: 'line', a: [100, 128], b: [100, 137], w: 3 }, { t: 'line', a: [184, 62], b: [184, 137], w: 3 }, { t: 'plate', at: 'f1' }],
+      dir: 1,
+      props: [FLOOR, { t: 'line', a: [38, 80], b: [76, 121], w: 7 }, { t: 'line', a: [80, 116], b: [98, 116], w: 7 }, { t: 'line', a: [70, 118], b: [70, 137], w: 3 }, { t: 'line', a: [100, 128], b: [186, 60], w: 3, cls: 'rail' }, { t: 'line', a: [100, 128], b: [100, 137], w: 3 }, { t: 'line', a: [184, 62], b: [184, 137], w: 3 }, { t: 'plate', at: 'f1' }],
       a: { h: [43, 70], n: [52, 79], p: [84, 108], e1: [72, 104], w1: [86, 116], k1: [109.1, 88.2], f1: [138, 80], e2: [70, 106], w2: [84, 118], k2: [107.1, 90.2], f2: [136, 82] },
       b: { k1: [96.7, 78.6], f1: [124, 91], k2: [94.7, 80.6], f2: [122, 93] }
     },
@@ -253,6 +260,7 @@ const G = {
     muscles: T('Obliques, gainage latéral, avant-bras', 'Obliques, side core, grip'),
     labels: [T('Grand, épaules à niveau', 'Tall, shoulders level'), T('Petits pas lents', 'Small slow steps')],
     fig: {
+      dir: 1, walk: true, carry: true,
       toe: [9, 9],
       props: [FLOOR, { t: 'db', at: 'w1', big: true }],
       a: { h: [100, 34], n: [100, 45], p: [100, 88], e1: [100, 66], w1: [100, 88], e2: [108, 65], w2: [118, 83], k1: [108, 110], f1: [114, 135], k2: [94, 111], f2: [88, 135] },
@@ -278,6 +286,7 @@ const G = {
     labels: [T('Attaque : jambes pliées', 'Catch: knees bent'), T('Fin : jambes, buste, bras', 'Finish: legs, body, arms')],
     dur: 2.6,
     fig: {
+      dir: -1,
       props: [{ t: 'line', a: [30, 120], b: [186, 120], w: 3, cls: 'rail' }, { t: 'circle', c: [30, 104], r: 16 }, { t: 'line', a: [62, 102], b: [68, 120], w: 4 }, { t: 'line', a: [30, 120], b: [30, 137], w: 3 }, { t: 'line', a: [182, 120], b: [182, 137], w: 3 }, FLOOR, { t: 'cable', from: [36, 91], to: 'w1' }, { t: 'seat', at: 'p' }],
       a: { h: [71, 61], n: [77, 71], p: [90, 112], e1: [63.8, 86], w1: [44, 89], k1: [75.4, 83.5], f1: [66, 112], e2: [61.8, 86], w2: [42, 89], k2: [73.4, 83.5], f2: [64, 112] },
       b: { h: [138, 60], n: [135, 71], p: [125, 112], e1: [141.6, 89.9], w1: [122, 94], k1: [94.4, 102.5], f1: [66, 112], e2: [139.6, 89.9], w2: [120, 94], k2: [92.4, 102.5], f2: [64, 112] }
@@ -303,6 +312,7 @@ const G = {
     muscles: T('Fessiers', 'Glutes'),
     labels: [T('Dos au sol', 'Back on the floor'), T('Hanches en haut, serre 3 s', 'Hips up, squeeze 3 s')],
     fig: {
+      dir: 1,
       props: [FLOOR, { t: 'line', a: [30, 136], b: [170, 136], w: 3, cls: 'mat' }],
       a: { h: [50, 127], n: [61, 128], p: [104, 128], e1: [82, 131], w1: [102, 131], k1: [122.9, 106], f1: [140, 133], e2: [80, 132], w2: [100, 132], k2: [120.9, 107], f2: [138, 134] },
       b: { n: [61, 127], p: [100, 109], k1: [128.4, 103.2], k2: [126.4, 104.2] }
@@ -328,6 +338,7 @@ const G = {
     labels: [T('À quatre pattes, dos plat', 'All fours, flat back'), T('Bras + jambe opposée, tiens 5 s', 'Opposite arm + leg, hold 5 s')],
     dur: 3.6,
     fig: {
+      dir: -1, alt: true,
       props: [FLOOR],
       a: { h: [60, 86], n: [70, 92], p: [118, 92], e1: [71, 112], w1: [72, 133], e2: [69, 112], w2: [70, 133], k1: [120, 132], f1: [150, 133], k2: [118, 132], f2: [148, 133] },
       b: { e1: [50, 88], w1: [30, 86], k2: [155, 91], f2: [184, 92] }
@@ -353,6 +364,7 @@ const G = {
     muscles: T('Obliques, gainage latéral', 'Obliques, side core'),
     labels: [T('Sur le côté, coude sous l’épaule', 'On your side, elbow under shoulder'), T('Monte les hanches et tiens', 'Lift hips and hold')],
     fig: {
+      dir: 0,
       props: [FLOOR],
       a: { h: [52, 106], n: [63, 111.5], p: [104, 130], e1: [62, 133], w1: [84, 133], e2: [83.4, 106.4], w2: [97, 121], k1: [131, 131], f1: [143, 113], k2: [129, 130], f2: [141, 112] },
       b: { h: [51, 104], n: [62, 109], p: [103, 121], e2: [81, 100], w2: [97, 112] }
@@ -378,6 +390,7 @@ const G = {
     labels: [T('Un genou au sol, buste droit', 'One knee down, torso tall'), T('Bassin rentré, hanche vers l’avant', 'Tuck pelvis, hips forward')],
     dur: 4,
     fig: {
+      dir: 1,
       toe: [0, 9],
       props: [FLOOR],
       a: { h: [100, 49], n: [100, 60], p: [100, 100], e1: [104, 80], w1: [109, 99], e2: [106, 80], w2: [116, 97], k1: [94, 133], f1: [66, 135], k2: [126, 100], f2: [126, 135] },
@@ -405,6 +418,7 @@ const G = {
     labels: [T('Accroche-toi, bras tendus', 'Grab the bar, arms straight'), T('Relâche tout, laisse-toi pendre', 'Relax, let yourself hang')],
     dur: 4,
     fig: {
+      dir: 0,
       props: [FLOOR, { t: 'line', a: [60, 14], b: [140, 14], w: 4 }, { t: 'line', a: [62, 14], b: [62, 137], w: 3 }, { t: 'line', a: [138, 14], b: [138, 137], w: 3 }],
       a: { h: [100, 47], n: [100, 58], p: [100, 97], s1: [88, 60], s2: [112, 60], q1: [94, 98], q2: [106, 98], e1: [84, 39], w1: [82, 17], e2: [116, 39], w2: [118, 17], k1: [94, 114], f1: [94, 129], k2: [106, 114], f2: [106, 129] },
       b: { h: [100, 52], n: [100, 63], p: [100, 102], s1: [88, 62], s2: [112, 62], q1: [94, 103], q2: [106, 103], e1: [84, 40], e2: [116, 40], k1: [94, 119], f1: [94, 134], k2: [106, 119], f2: [106, 134] }
@@ -431,6 +445,7 @@ const G = {
     view: 'front',
     dur: 10,
     fig: {
+      dir: 0,
       props: [FLOOR, box(70, 100, 60, 8), { t: 'line', a: [74, 108], b: [74, 137], w: 3 }, { t: 'line', a: [126, 108], b: [126, 137], w: 3 }, { t: 'belly', c: [100, 82], a: [10, 9], b: [17, 13] }],
       a: { h: [100, 34], n: [100, 45], p: [100, 96], s1: [87, 48], s2: [113, 48], q1: [92, 96], q2: [108, 96], e1: [82, 70], w1: [88, 84], e2: [118, 70], w2: [112, 84], k1: [86, 104], f1: [86, 135], k2: [114, 104], f2: [114, 135] },
       b: { e1: [78, 70], w1: [83, 84], e2: [122, 70], w2: [117, 84] },
@@ -457,6 +472,7 @@ const G = {
     muscles: T('Quadriceps, fessiers', 'Quads, glutes'),
     labels: [T('Debout, haltère contre la poitrine', 'Standing, weight at chest'), T('Assieds-toi entre tes talons', 'Sit down between your heels')],
     fig: {
+      dir: 1,
       toe: [9, 9],
       props: [FLOOR, box(90, 131, 16, 5), { t: 'db', at: 'w1', v: true }],
       a: { h: [101, 33], n: [100, 44], p: [99, 85], e1: [107, 66], w1: [115, 50], k1: [106, 109], f1: [99, 133], e2: [105, 66], w2: [113, 50], k2: [104, 109], f2: [97, 133] },
@@ -480,6 +496,7 @@ const G = {
     labels: [T('Avant-bras et genoux au sol', 'Forearms and knees down'), T('Rentre le bassin, serre les fessiers', 'Tuck pelvis, squeeze glutes')],
     dur: 4,
     fig: {
+      dir: -1,
       props: [FLOOR],
       a: { h: [52, 105], n: [62, 110], p: [110, 131], e1: [63, 133], w1: [86, 133], e2: [61, 133], w2: [84, 133], k1: [137, 132], f1: [162, 130], k2: [135, 132], f2: [160, 130] },
       b: { p: [110, 122] }
@@ -499,6 +516,7 @@ const G = {
     muscles: T('Ischio-jambiers, fessiers', 'Hamstrings, glutes'),
     labels: [T('Debout, haltères devant les cuisses', 'Standing, weights at thighs'), T('Hanches en arrière, stop aux genoux', 'Hips back, stop at knees')],
     fig: {
+      dir: 1,
       toe: [9, 9],
       props: [FLOOR, { t: 'db', at: 'w1' }],
       a: { h: [101, 33], n: [100, 44], p: [99, 85], e1: [102, 66], w1: [105, 87], e2: [100, 66], w2: [103, 87], k1: [102, 110], f1: [101, 135], k2: [100, 110], f2: [99, 135] },
@@ -520,6 +538,7 @@ const G = {
     muscles: T('Fessiers, quadriceps', 'Glutes, quads'),
     labels: [T('Un pied sur le banc', 'One foot on the bench'), T('Monte en poussant sur ce pied', 'Stand up on that foot')],
     fig: {
+      dir: 1,
       toe: [9, 9],
       props: [FLOOR, box(108, 115, 54, 22), { t: 'db', at: 'w1' }],
       a: { h: [90, 37], n: [90, 48], p: [92, 88], e1: [91, 68], w1: [92, 88], e2: [89, 68], w2: [90, 88], k1: [117, 88.5], f1: [122, 113], k2: [92, 112], f2: [90, 135] },
@@ -542,6 +561,7 @@ const G = {
     muscles: T('Pectoraux, avant d’épaule, triceps, abdos', 'Chest, front shoulders, triceps, abs'),
     labels: [T('Bras tendus, corps droit', 'Arms straight, body in a line'), T('Poitrine vers le bord du banc', 'Chest to the edge of the bench')],
     fig: {
+      dir: -1,
       props: [FLOOR, box(34, 104, 46, 33)],
       a: { h: [63.9, 52.6], n: [72.4, 61], p: [102.2, 90.6], e1: [67.7, 81.5], w1: [60, 101], k1: [122.1, 110.3], f1: [142, 130], t1: [151, 135], e2: [65.7, 81.5], w2: [58, 101], k2: [120.1, 110.3], f2: [140, 130], t2: [149, 135] },
       b: { h: [43.7, 80.6], n: [54.4, 86], p: [91.9, 104.9], e1: [75.4, 86.7], w1: [60, 101], k1: [117, 117.4], f1: [142, 130], t1: [151, 135], e2: [73.4, 86.7], w2: [58, 101], k2: [115, 117.4], f2: [140, 130], t2: [149, 135] }
@@ -567,6 +587,7 @@ const G = {
     muscles: T('Quadriceps, fessiers', 'Quads, glutes'),
     labels: [T('Assis au bord, bras devant', 'Sit near the edge, arms forward'), T('Debout, grand et droit', 'Stand up tall')],
     fig: {
+      dir: 1,
       props: [FLOOR, box(66, 108, 36, 5), { t: 'line', a: [68, 108], b: [65, 66], w: 5 }, { t: 'line', a: [69, 113], b: [69, 137], w: 3 }, { t: 'line', a: [99, 113], b: [99, 137], w: 3 }],
       a: { h: [98, 51], n: [94, 62], p: [84, 103], e1: [114, 66], w1: [134, 69], k1: [111, 104.2], f1: [108, 131], t1: [119, 135], e2: [114, 67], w2: [133.5, 69], k2: [109, 104.2], f2: [106, 131], t2: [117, 135] },
       b: { h: [108, 25], n: [107, 36], p: [107, 78], e1: [110, 57], w1: [115, 77], k1: [112.6, 104.4], f1: [108, 131], t1: [119, 135], e2: [108, 57], w2: [113, 77], k2: [110.6, 104.4], f2: [106, 131], t2: [117, 135] }
@@ -593,6 +614,7 @@ const G = {
     muscles: T('Milieu du dos (entre les omoplates), arrière d’épaule', 'Mid-back (between shoulder blades), rear shoulders'),
     labels: [T('Bras en W posés au sol', 'Arms in a W on the floor'), T('Seuls les bras décollent', 'Only your arms lift')],
     fig: {
+      dir: -1,
       props: [FLOOR, { t: 'line', a: [30, 136], b: [180, 136], w: 3, cls: 'mat' }, { t: 'above', label: T('Vu d’en haut', 'From above') }],
       a: { h: [50, 127], n: [62, 128], p: [104, 129], e1: [82, 133], w1: [62, 133], e2: [81, 132], w2: [60, 132], k1: [131, 131], f1: [158, 133], k2: [129, 130], f2: [156, 132] },
       b: { e1: [80, 117], w1: [60, 114], e2: [77, 115], w2: [57, 112] }
@@ -619,6 +641,7 @@ const G = {
     labels: [T('Pieds à plat, grand', 'Feet flat, stand tall'), T('Talons hauts, chevilles droites', 'Heels high, ankles straight')],
     dur: 4,
     fig: {
+      dir: 1,
       props: [FLOOR, { t: 'line', a: [140, 4], b: [140, 137], w: 6 }, { t: 'arrow', a: [84, 131], b: [84, 115] }],
       a: { h: [100, 24], n: [100, 35], p: [100, 77], e1: [115, 48.2], w1: [135, 48], e2: [98, 56], w2: [98, 77], k1: [100, 103.5], f1: [98, 130], t1: [112, 135], k2: [98, 103.5], f2: [96, 130], t2: [110, 135] },
       b: { h: [105, 15], n: [105, 26], p: [105, 68], e1: [115.7, 42.9], e2: [103, 47], w2: [103, 68], k1: [106, 94.5], f1: [105, 121], k2: [104, 94.5], f2: [103, 121] }
@@ -645,7 +668,8 @@ const G = {
     muscles: T('Fessiers, arrière des cuisses', 'Glutes, back of thighs'),
     labels: [T('Fesses basses, dos calé au banc', 'Hips low, back on the bench'), T('Hanches hautes, serre les fessiers', 'Hips high, squeeze your glutes')],
     fig: {
-      props: [FLOOR, box(24, 103, 38, 34), { t: 'db', at: 'w1' }],
+      dir: 1,
+      props: [FLOOR, box(24, 103, 38, 34), { t: 'db', at: 'w1', dx: 3, dy: -5 }],
       a: { h: [51, 89], n: [60, 97], p: [88, 128], e1: [79.2, 102.6], w1: [92, 118], k1: [109.2, 111.3], f1: [130, 130], t1: [141, 135], e2: [77.2, 102.6], w2: [90, 118], k2: [107.2, 111.3], f2: [128, 130], t2: [139, 135] },
       b: { h: [51, 94], n: [62, 98], p: [103, 100], e1: [81, 91.8], w1: [101, 91], k1: [129.9, 102], e2: [79, 91.8], w2: [99, 91], k2: [127.9, 102] }
     },
@@ -672,6 +696,7 @@ const G = {
     labels: [T('Coude sous l’épaule, jambes tendues', 'Elbow under shoulder, legs straight'), T('Monte les hanches et tiens', 'Lift hips and hold')],
     dur: 4,
     fig: {
+      dir: 0,
       props: [FLOOR],
       a: { h: [46, 106], n: [57, 111], p: [98, 130], e1: [56, 133], w1: [77, 133], e2: [77.5, 106.3], w2: [91, 121], k1: [124.5, 132], f1: [151, 133], k2: [123, 130], f2: [150, 130] },
       b: { h: [44.4, 106.1], n: [56, 109], p: [96.7, 119.3], e2: [74.7, 99.4], w2: [91, 111], k1: [123.9, 126.1], k2: [123, 124] }
@@ -689,168 +714,92 @@ const G = {
       T('Épaule écrasée vers l’oreille.', 'Shoulder sinking up into your ear.')
     ],
     tip: T('Trop dur ? Plie les genoux et prends appui dessus, ou pose un pied devant l’autre.', 'Too hard? Bend your knees and rest on them, or put one foot in front of the other.')
+  },
+
+  walk: {
+    dur: 1.5,
+    plain: T('Marche d’un bon pas, bras souples.', 'Walk briskly, arms loose.'),
+    kit: T('Des chaussures confortables. Rien d’autre.', 'Comfortable shoes. Nothing else.'),
+    muscles: T('Jambes, fessiers, muscles profonds du dos', 'Legs, glutes, deep back muscles'),
+    labels: [T('Grand, regard loin', 'Tall, eyes far ahead'), T('Les bras balancent', 'Let the arms swing')],
+    fig: {
+      dir: 1, walk: true,
+      props: [FLOOR],
+      a: { h: [103, 32], n: [101, 43], p: [100, 86], e1: [94, 63], w1: [91, 84], e2: [107, 63], w2: [115, 81], k1: [112, 107], f1: [120, 131], k2: [98, 111], f2: [80, 128] }
+    },
+    setup: T('Pars tranquillement deux minutes, puis trouve une allure où tu peux encore parler.', 'Start easy for two minutes, then find a pace at which you can still talk.'),
+    steps: [
+      T('Regarde loin devant, pas tes pieds.', 'Look far ahead, not at your feet.'),
+      T('Laisse les bras balancer : le dos tourne un peu à chaque pas, c’est voulu.', 'Let your arms swing: your back turns a little with each step, that is the point.'),
+      T('Si ça tire, raccourcis le pas plutôt que de t’arrêter net.', 'If it pulls, shorten your stride rather than stopping dead.')
+    ],
+    breathe: T('Librement. Tu dois pouvoir finir une phrase.', 'Freely. You should be able to finish a sentence.'),
+    mistakes: [
+      T('Se pencher en avant, téléphone à la main.', 'Leaning forward over your phone.'),
+      T('Doubler la durée d’un coup parce que ça va bien.', 'Doubling the time in one go because you feel good.')
+    ]
+  },
+
+  pack_walk: {
+    dur: 1.6,
+    plain: T('Marche avec un sac à dos lesté.', 'Walk with a loaded backpack.'),
+    kit: T('Un sac à dos avec ceinture ventrale, et des bouteilles d’eau comme poids.', 'A backpack with a hip belt, and water bottles as weight.'),
+    muscles: T('Jambes, dos, gainage', 'Legs, back, core'),
+    labels: [T('Sac haut et serré', 'Pack high and snug'), T('Petits pas réguliers', 'Short steady steps')],
+    fig: {
+      dir: 1, walk: true,
+      props: [FLOOR, { t: 'pack', at: 'n' }],
+      a: { h: [103, 32], n: [101, 43], p: [100, 86], e1: [94, 63], w1: [91, 84], e2: [107, 63], w2: [115, 81], k1: [112, 107], f1: [120, 131], k2: [98, 111], f2: [80, 128] }
+    },
+    setup: T('Charge le lourd contre le dos, à mi-hauteur. Serre la ceinture sur les hanches, puis les bretelles.', 'Put the heavy things against your back, mid-height. Tighten the hip belt first, then the shoulder straps.'),
+    steps: [
+      T('Soulève le sac en pliant les genoux, passe une bretelle, puis l’autre.', 'Lift the pack by bending your knees, one strap, then the other.'),
+      T('Marche à ton allure habituelle, pas plus vite.', 'Walk at your usual pace, no faster.'),
+      T('Dans les montées, raccourcis le pas.', 'On climbs, shorten your stride.')
+    ],
+    breathe: T('Librement. Tu dois pouvoir finir une phrase.', 'Freely. You should be able to finish a sentence.'),
+    mistakes: [
+      T('Un sac qui ballotte bas sur les reins.', 'A pack swinging low on your lower back.'),
+      T('Ajouter du poids et de la durée le même jour.', 'Adding weight and time on the same day.')
+    ]
+  },
+
+  stand_tall: {
+    dur: 4.4,
+    plain: T('Debout, mains sur les hanches, penche-toi un peu en arrière.', 'Standing, hands on hips, lean back a little.'),
+    kit: T('Rien. À côté de ton bureau.', 'Nothing. Next to your desk.'),
+    muscles: T('Casse la position assise', 'Undoes the sitting position'),
+    labels: [T('Debout, fessiers serrés', 'Standing, glutes tight'), T('Un peu en arrière', 'Slightly back')],
+    fig: {
+      dir: 1,
+      toe: [9, 9],
+      props: [FLOOR],
+      a: { h: [101, 32], n: [100, 43], p: [100, 86], e1: [84, 62], w1: [94, 82], e2: [86, 62], w2: [95, 82], k1: [101, 110], f1: [99, 135], k2: [99, 110], f2: [97, 135] },
+      b: { h: [90, 34], n: [92, 45], p: [104, 86], e1: [77, 64], w1: [92, 81], e2: [79, 64], w2: [93, 81], k1: [103, 110], k2: [101, 110] }
+    },
+    setup: T('Lève-toi, pieds à largeur de hanches, mains sur le haut des fesses.', 'Stand up, feet hip-width, hands on the top of your glutes.'),
+    steps: [
+      T('Serre les fessiers et grandis-toi.', 'Squeeze your glutes and grow tall.'),
+      T('Penche-toi doucement en arrière, juste avant que ça gêne.', 'Lean back gently, just short of discomfort.'),
+      T('Reviens. Recommence sans forcer.', 'Come back. Repeat without forcing.')
+    ],
+    breathe: T('Souffle en allant vers l’arrière.', 'Breathe out as you lean back.'),
+    mistakes: [
+      T('Casser la nuque en arrière.', 'Throwing your head back.'),
+      T('Insister si une douleur descend dans la jambe : arrête-toi.', 'Pushing on if pain goes down your leg: stop.')
+    ]
   }
 };
 
 export const hasGuide = (id) => !!G[id];
+export const figOf = (id) => G[id]?.fig || null;
+export const labelsOf = (id) => (G[id]?.labels || []).map(resolve);
+export const durOf = (id) => G[id]?.dur || 3.4;
 
-/** Textes du guide dans la langue courante, ou null. */
+/** Textes d'une fiche dans la langue courante. */
 export function guide(id) {
   const g = G[id];
   if (!g) return null;
   const { plain, kit, muscles, labels, setup, steps, breathe, mistakes, tip } = g;
   return resolve({ plain, kit, muscles, labels, setup, steps, breathe, mistakes, tip });
 }
-
-// ------------------------------------------------------------
-// Rendu SVG
-// ------------------------------------------------------------
-const KS = '0 0 1 1;.45 0 .55 1;0 0 1 1;.45 0 .55 1;0 0 1 1';
-const KT = '0;.12;.42;.56;.88;1';
-const r1 = (v) => Math.round(v * 10) / 10;
-
-function anim(attr, a, b, dur) {
-  if (a === b) return '';
-  return `<animate attributeName="${attr}" values="${a};${a};${b};${b};${a};${a}" keyTimes="${KT}" calcMode="spline" keySplines="${KS}" dur="${dur}s" repeatCount="indefinite"/>`;
-}
-
-function seg(A, B, j1, j2, cls, w, dur, animate) {
-  const a1 = A[j1], a2 = A[j2], b1 = B[j1], b2 = B[j2];
-  if (!a1 || !a2) return '';
-  let s = `<line class="${cls}" x1="${a1[0]}" y1="${a1[1]}" x2="${a2[0]}" y2="${a2[1]}" stroke-width="${w}">`;
-  if (animate) s += anim('x1', a1[0], b1[0], dur) + anim('y1', a1[1], b1[1], dur) + anim('x2', a2[0], b2[0], dur) + anim('y2', a2[1], b2[1], dur);
-  return s + '</line>';
-}
-
-function moveG(inner, a, b, dur, animate) {
-  let s = `<g transform="translate(${a[0]} ${a[1]})">`;
-  if (animate && (a[0] !== b[0] || a[1] !== b[1])) {
-    s += `<animateTransform attributeName="transform" type="translate" values="${a.join(' ')};${a.join(' ')};${b.join(' ')};${b.join(' ')};${a.join(' ')};${a.join(' ')}" keyTimes="${KT}" calcMode="spline" keySplines="${KS}" dur="${dur}s" repeatCount="indefinite"/>`;
-  }
-  return s + inner + '</g>';
-}
-
-function fullPose(fig, over = {}) {
-  const base = fig.a;
-  const P = { ...base, ...over };
-  P.s1 = over.s1 || base.s1 || P.n;
-  P.s2 = over.s2 || base.s2 || P.n;
-  P.q1 = over.q1 || base.q1 || P.p;
-  P.q2 = over.q2 || base.q2 || P.p;
-  // Si le cou bouge sans épaules définies, les épaules suivent
-  if (!base.s1) { P.s1 = P.n; P.s2 = P.n; }
-  if (!base.q1) { P.q1 = P.p; P.q2 = P.p; }
-  if (fig.toe) [1, 2].forEach((i) => { if (fig.toe[i - 1]) P['t' + i] = [P['f' + i][0] + fig.toe[i - 1], P['f' + i][1]]; });
-  return P;
-}
-
-function propSvg(pr, A, B, dur, animate) {
-  switch (pr.t) {
-    case 'floor': return '<line class="fg-floor" x1="0" y1="138" x2="200" y2="138"/>';
-    case 'line': return `<line class="fg-prop ${pr.cls || ''}" x1="${pr.a[0]}" y1="${pr.a[1]}" x2="${pr.b[0]}" y2="${pr.b[1]}" stroke-width="${pr.w || 3}"/>`;
-    case 'rect': return `<rect class="fg-box" x="${pr.x}" y="${pr.y}" width="${pr.w}" height="${pr.h}" rx="2"/>`;
-    case 'circle': return `<circle class="fg-prop" cx="${pr.c[0]}" cy="${pr.c[1]}" r="${pr.r}" stroke-width="3" fill="none"/>`;
-    case 'pad': {
-      const inner = '<circle class="fg-pad" cx="0" cy="0" r="5"/>';
-      if (pr.a) return moveG(inner, pr.a, pr.a, dur, false);
-      const a = [A[pr.at][0], A[pr.at][1] + (pr.dy || 0)], b = [B[pr.at][0], B[pr.at][1] + (pr.dy || 0)];
-      return moveG(inner, a, b, dur, animate);
-    }
-    case 'db': {
-      const big = pr.big ? 1.3 : 1;
-      const inner = pr.v
-        ? `<g transform="scale(${big})"><line class="fg-db" x1="0" y1="-7" x2="0" y2="7" stroke-width="2.5"/><rect class="fg-dbp" x="-4" y="-10" width="8" height="5" rx="1.5"/><rect class="fg-dbp" x="-4" y="5" width="8" height="5" rx="1.5"/></g>`
-        : `<g transform="scale(${big})"><line class="fg-db" x1="-7" y1="0" x2="7" y2="0" stroke-width="2.5"/><rect class="fg-dbp" x="-10" y="-4" width="5" height="8" rx="1.5"/><rect class="fg-dbp" x="5" y="-4" width="5" height="8" rx="1.5"/></g>`;
-      return moveG(inner, A[pr.at], B[pr.at], dur, animate);
-    }
-    case 'bar': return moveG('<line class="fg-db" x1="-10" y1="0" x2="10" y2="0" stroke-width="3"/>', A[pr.at], B[pr.at], dur, animate);
-    case 'seat': return moveG('<rect class="fg-box" x="-10" y="2" width="20" height="5" rx="2"/>', A[pr.at], B[pr.at], dur, animate);
-    case 'plate': {
-      const inner = '<line class="fg-db" x1="-10" y1="-14" x2="10" y2="14" stroke-width="5"/>';
-      const a = [A[pr.at][0] + 4, A[pr.at][1] - 2], b = [B[pr.at][0] + 4, B[pr.at][1] - 2];
-      return moveG(inner, a, b, dur, animate);
-    }
-    case 'cable': {
-      const a = A[pr.to], b = B[pr.to];
-      let s = `<line class="fg-cable" x1="${pr.from[0]}" y1="${pr.from[1]}" x2="${a[0]}" y2="${a[1]}">`;
-      if (animate) s += anim('x2', a[0], b[0], dur) + anim('y2', a[1], b[1], dur);
-      return s + '</line>';
-    }
-    case 'belly': {
-      let s = `<ellipse class="fg-belly" cx="${pr.c[0]}" cy="${pr.c[1]}" rx="${pr.a[0]}" ry="${pr.a[1]}">`;
-      if (animate) s += anim('rx', pr.a[0], pr.b[0], dur) + anim('ry', pr.a[1], pr.b[1], dur);
-      return s + '</ellipse>';
-    }
-    case 'arrow': {
-      // Flèche verticale vers le haut
-      const [x, y] = pr.a, y2 = pr.b[1];
-      return `<path class="fg-limb" d="M${x} ${y}V${y2}M${x - 4} ${y2 + 5}L${x} ${y2}L${x + 4} ${y2 + 5}" stroke-width="2.5"/>`;
-    }
-    case 'above': {
-      // Médaillon « vu du dessus » : allongé, bras en W
-      const l = (d, w) => `<path class="fg-limb" d="${d}" stroke-width="${w}" stroke-linejoin="round"/>`;
-      return `<g><rect class="fg-box" x="92" y="6" width="102" height="82" rx="6"/><text class="fg-capt" x="126" y="19">${escText(resolve(pr.label))}</text>${l('M116 50H146', 7)}${l('M146 50L166 45L186 44M146 50L166 55L186 56', 5)}${l('M99 31L114 29L118 44V56L114 71L99 69', 4.5)}<circle class="fg-head" cx="107" cy="50" r="6"/></g>`;
-    }
-    default: return '';
-  }
-}
-
-function svgFigure(fig, dur, mode) {
-  // mode : 'anim' | 'a' | 'b'
-  const base = fullPose(fig);
-  const end = fullPose(fig, fig.b);
-  const A = mode === 'b' ? end : base;
-  const B = mode === 'a' ? base : end;
-  const animate = mode === 'anim';
-  const back = fig.props.filter((p) => !['db', 'bar', 'pad', 'plate', 'belly'].includes(p.t) || (p.t === 'pad' && p.a));
-  const front = fig.props.filter((p) => !back.includes(p)).map((p) => (mode === 'b' && p.t === 'belly' ? { ...p, a: p.b } : p));
-  let s = back.map((p) => propSvg(p, A, B, dur, animate)).join('');
-  // Côté éloigné (pâle)
-  s += '<g class="fg-far">';
-  s += seg(A, B, 'q2', 'k2', 'fg-limb', 6, dur, animate) + seg(A, B, 'k2', 'f2', 'fg-limb', 6, dur, animate) + seg(A, B, 'f2', 't2', 'fg-limb', 5, dur, animate);
-  s += seg(A, B, 's2', 'e2', 'fg-limb', 5.5, dur, animate) + seg(A, B, 'e2', 'w2', 'fg-limb', 5.5, dur, animate);
-  s += '</g>';
-  // Tronc et tête
-  s += seg(A, B, 'n', 'p', 'fg-limb', 8, dur, animate);
-  s += seg(A, B, 'n', 's1', 'fg-limb', 6, dur, animate) + seg(A, B, 'n', 's2', 'fg-limb', 6, dur, animate);
-  s += seg(A, B, 'p', 'q1', 'fg-limb', 7, dur, animate) + seg(A, B, 'p', 'q2', 'fg-limb', 7, dur, animate);
-  let head = `<circle class="fg-head" cx="${A.h[0]}" cy="${A.h[1]}" r="8">`;
-  if (animate) head += anim('cx', A.h[0], B.h[0], dur) + anim('cy', A.h[1], B.h[1], dur);
-  s += head + '</circle>';
-  // Côté proche
-  s += seg(A, B, 'q1', 'k1', 'fg-limb', 6.5, dur, animate) + seg(A, B, 'k1', 'f1', 'fg-limb', 6.5, dur, animate) + seg(A, B, 'f1', 't1', 'fg-limb', 5, dur, animate);
-  s += front.map((p) => propSvg(p, A, B, dur, animate)).join('');
-  s += seg(A, B, 's1', 'e1', 'fg-limb', 6, dur, animate) + seg(A, B, 'e1', 'w1', 'fg-limb', 6, dur, animate);
-  return s;
-}
-
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-export function figureHtml(id, { compact = false, mode } = {}) {
-  const g = G[id];
-  if (!g) return '';
-  const dur = g.dur || 3.2;
-  const labels = g.labels.map(resolve);
-  if (compact || mode) {
-    return raw(`<svg class="fig fig-mini" viewBox="0 0 200 145" aria-hidden="true">${svgFigure(g.fig, dur, mode || (reducedMotion() ? 'b' : 'anim'))}</svg>`);
-  }
-  if (reducedMotion()) {
-    return html`<div class="fig-pair">
-      ${[['a', 1], ['b', 2]].map(([m, n]) => html`<figure><svg class="fig" viewBox="0 0 200 145" aria-hidden="true">${raw(svgFigure(g.fig, dur, m))}</svg><figcaption><i>${n}</i>${labels[n - 1]}</figcaption></figure>`)}
-    </div>`;
-  }
-  // Légendes synchronisées avec l'animation (étape 1 / étape 2)
-  const op = (show) => `<animate attributeName="opacity" values="${show ? '1;0;1' : '0;1;0'}" keyTimes="0;.3;.72" calcMode="discrete" dur="${dur}s" repeatCount="indefinite"/>`;
-  return html`<div class="fig-wrap">
-    <svg class="fig" viewBox="0 0 200 145" role="img" aria-label="${labels.join(' → ')}">${raw(svgFigure(g.fig, dur, 'anim'))}</svg>
-    <div class="fig-steps">
-      ${raw(`<svg viewBox="0 0 200 18" class="fig-cap" aria-hidden="true">
-        <g>${op(true)}<circle cx="9" cy="9" r="8" class="fg-num"/><text x="9" y="12.5" text-anchor="middle" class="fg-numt">1</text><text x="22" y="13" class="fg-capt">${escText(labels[0])}</text></g>
-        <g opacity="0">${op(false)}<circle cx="9" cy="9" r="8" class="fg-num"/><text x="9" y="12.5" text-anchor="middle" class="fg-numt">2</text><text x="22" y="13" class="fg-capt">${escText(labels[1])}</text></g>
-      </svg>`)}
-    </div>
-  </div>`;
-}
-const escText = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-// Petit bouton « ? » réutilisable

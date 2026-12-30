@@ -1,5 +1,5 @@
 // ============================================================
-// Contenu : mouvements, échelles, rameur, soins du dos, activités
+// Contenu : mouvements, familles, soins, rameur, activités
 // cost : contrainte lombaire estimée (0 = aucune … 3 = élevée)
 // Les identifiants historiques sont conservés : les charges passées restent valables.
 // ============================================================
@@ -20,7 +20,7 @@ const M = {
   sit_to_stand: { name: T('Assis-debout', 'Sit to stand'), cost: 0, reps: [8, 12], place: 'any' },
   leg_press: { name: T('Presse à cuisses', 'Leg press'), cost: 1, reps: [10, 12], inc: 5, start: 0.8, min: 30, max: 160, place: 'gym' },
   step_up: { name: T('Montée sur banc', 'Bench step-up'), cost: 1, reps: [8, 10], sides: true, place: 'any' },
-  goblet_squat: { name: T('Goblet squat', 'Goblet squat'), cost: 2, reps: [8, 12], inc: 2, start: 0.12, min: 4, max: 32, place: 'gym' },
+  goblet_squat: { name: T('Goblet squat', 'Goblet squat'), cost: 1, reps: [8, 12], inc: 2, start: 0.08, min: 4, max: 32, place: 'gym' },
   bulgarian_split_squat: { name: T('Split squat bulgare', 'Bulgarian split squat'), cost: 2, reps: [8, 10], inc: 1, start: 0.08, min: 0, max: 26, pair: true, sides: true, place: 'gym' },
   // ---------- Hanches ----------
   glute_bridge: { name: T('Pont fessier', 'Glute bridge'), cost: 0, reps: [10, 15], place: 'any' },
@@ -33,14 +33,17 @@ const M = {
   deadbug: { name: T('Dead bug', 'Dead bug'), cost: 0, reps: [8, 12], place: 'any' },
   side_plank_knees: { name: T('Gainage latéral sur les genoux', 'Side plank on knees'), cost: 0, reps: [20, 35], timed: true, sides: true, place: 'any' },
   side_plank: { name: T('Gainage latéral', 'Side plank'), cost: 1, reps: [15, 35], timed: true, sides: true, place: 'any' },
-  suitcase_carry: { name: T('Marche de la valise', 'Suitcase carry'), cost: 2, reps: [30, 40], timed: true, sides: true, inc: 2, start: 0.2, min: 8, max: 36, place: 'gym' },
+  suitcase_carry: { name: T('Marche de la valise', 'Suitcase carry'), cost: 1, reps: [30, 40], timed: true, sides: true, inc: 2, start: 0.1, min: 4, max: 36, place: 'gym' },
   // ---------- Pied ----------
   calf_raise: { name: T('Montées sur pointes', 'Calf raise'), cost: 0, reps: [10, 15], place: 'any' },
   // ---------- Soins ----------
   half_kneeling_stretch: { name: T('Étirement avant de hanche', 'Hip flexor stretch'), cost: 0, reps: [45, 45], timed: true, sides: true, place: 'any' },
   dead_hang: { name: T('Suspension à la barre', 'Bar hang'), cost: 0, reps: [30, 45], timed: true, place: 'gym' },
   breathing_360: { name: T('Respiration 360°', '360° breathing'), cost: 0, reps: [60, 60], timed: true, place: 'any' },
-  // ---------- Moteur ----------
+  stand_tall: { name: T('Debout, en arrière', 'Stand tall'), cost: 0, reps: [6, 8], place: 'any' },
+  // ---------- Endurance ----------
+  walk: { name: T('Marche', 'Walk'), cost: 0, reps: [1, 1], place: 'any' },
+  pack_walk: { name: T('Marche avec sac', 'Pack walk'), cost: 1, reps: [1, 1], place: 'any' },
   rower: { name: T('Rameur', 'Rower'), cost: 2, reps: [1, 1], place: 'any' }
 };
 
@@ -51,24 +54,29 @@ export function move(id) {
   return m ? { id, inc: 0, min: 0, max: 0, start: 0, ...m, name: resolve(m.name) } : null;
 }
 
-// ---------- Échelles : du plus doux au plus exigeant ----------
-// `from` = barreau de départ (le programme d'origine, version prudente)
+// ---------- Familles : du plus doux au plus exigeant ----------
+// `from` = barreau de départ. Une séance prend un mouvement par `slot`.
 export const TRACKS = {
   gym: {
     pulldown: { slot: 'pull', from: 0, moves: ['lat_pulldown'] },
     row: { slot: 'pull', from: 0, moves: ['chest_supported_db_row'] },
-    press: { slot: 'push', from: 1, moves: ['incline_pushup', 'incline_db_bench_press'] },
+    press: { slot: 'push', from: 0, moves: ['incline_pushup', 'incline_db_bench_press'] },
     shoulders: { slot: 'push', from: 0, moves: ['db_lateral_raise', 'seated_db_ohp'] },
-    squat: { slot: 'legs', from: 1, moves: ['sit_to_stand', 'leg_press', 'goblet_squat', 'bulgarian_split_squat'] },
-    hinge: { slot: 'hips', from: 1, moves: ['glute_bridge', 'seated_leg_curl', 'hip_thrust', 'db_rdl'] },
+    squat: { slot: 'legs', from: 1, moves: ['sit_to_stand', 'goblet_squat', 'bulgarian_split_squat'] },
+    legpress: { slot: 'legs', from: 0, moves: ['leg_press'] },
+    steps: { slot: 'legs', from: 0, moves: ['step_up'] },
+    hinge: { slot: 'hips', from: 1, moves: ['glute_bridge', 'hip_thrust', 'db_rdl'] },
+    curl: { slot: 'hips', from: 0, moves: ['seated_leg_curl'] },
+    carry: { slot: 'carry', from: 0, moves: ['suitcase_carry'] },
     front: { slot: 'trunk', from: 0, moves: ['knee_plank', 'deadbug'] },
-    side: { slot: 'trunk', from: 0, moves: ['side_plank_knees', 'side_plank', 'suitcase_carry'] },
+    side: { slot: 'trunk', from: 0, moves: ['side_plank_knees', 'side_plank'] },
     foot: { slot: 'foot', from: 0, moves: ['calf_raise'] }
   },
   home: {
     row: { slot: 'pull', from: 0, moves: ['prone_w'] },
     press: { slot: 'push', from: 0, moves: ['incline_pushup'] },
-    squat: { slot: 'legs', from: 0, moves: ['sit_to_stand', 'step_up'] },
+    squat: { slot: 'legs', from: 0, moves: ['sit_to_stand'] },
+    steps: { slot: 'legs', from: 0, moves: ['step_up'] },
     hinge: { slot: 'hips', from: 0, moves: ['glute_bridge'] },
     front: { slot: 'trunk', from: 0, moves: ['knee_plank', 'bird_dog', 'deadbug'] },
     side: { slot: 'trunk', from: 0, moves: ['side_plank_knees', 'side_plank'] },
@@ -77,43 +85,34 @@ export const TRACKS = {
 };
 
 export const SLOTS = () => ({
-  pull: L('Tirer', 'Pull'), push: L('Pousser', 'Push'), legs: L('Jambes', 'Legs'), hips: L('Hanches', 'Hips'),
-  trunk: L('Tronc', 'Trunk'), foot: L('Pied', 'Foot'), care: L('Dos', 'Back care'), engine: L('Rameur', 'Rower')
+  engine: L('Marcher, ramer', 'Walk, row'), legs: L('Jambes', 'Legs'), carry: L('Porter', 'Carry'), hips: L('Hanches', 'Hips'), pull: L('Tirer', 'Pull'), push: L('Pousser', 'Push'),
+  trunk: L('Tronc', 'Trunk'), foot: L('Pied', 'Foot'), care: L('Dos', 'Back care')
 });
-
-/** Mouvements de remplacement : même famille, même lieu. */
-export function swapsFor(id, place) {
-  for (const p of [place, 'gym', 'home']) {
-    const slot = Object.values(TRACKS[p]).find((t) => t.moves.includes(id))?.slot;
-    if (!slot) continue;
-    const same = Object.values(TRACKS[place]).filter((t) => t.slot === slot).flatMap((t) => t.moves);
-    const any = Object.values(TRACKS.home).filter((t) => t.slot === slot).flatMap((t) => t.moves);
-    return [...new Set([...same, ...any])].filter((x) => x !== id);
-  }
-  return [];
+export function slotOf(id) {
+  if (['walk', 'pack_walk', 'rower'].includes(id)) return 'engine';
+  return [...Object.values(TRACKS.gym), ...Object.values(TRACKS.home)].find((t) => t.moves.includes(id))?.slot || 'care';
 }
 
-// ---------- Soins du dos (doses fixes) ----------
+/** Mouvements de remplacement : même famille, possibles au même endroit. */
+export function swapsFor(id, place) {
+  const slot = slotOf(id);
+  const of = (p) => Object.values(TRACKS[p]).filter((t) => t.slot === slot).flatMap((t) => t.moves);
+  return [...new Set([...of(place), ...of('home')])].filter((x) => x !== id);
+}
+
+// ---------- Routines courtes (doses fixes) ----------
 export const CARE = {
-  // le soir ou un jour de repos
   floor: [['glute_bridge', 2, 12], ['bird_dog', 1, 6], ['side_plank_knees', 2, 30]],
-  // un jour où le dos fait mal : positions allongées et respiration
   relief: [['breathing_360', 1, 90], ['half_kneeling_stretch', 1, 30], ['glute_bridge', 1, 8], ['breathing_360', 1, 60]]
 };
+/** Une minute debout, au bureau. */
+export const BREAKS = [['stand_tall', 6], ['sit_to_stand', 8], ['half_kneeling_stretch', 25], ['calf_raise', 12]];
 
-// ---------- Rameur : une seule feuille de route ----------
-// Les paliers 4 à 15 sont les 12 paliers d'origine ; 1 à 3 les précèdent (100 W faisait mal).
-export const ROW_LEVELS = [
-  [70, 80], [80, 90], [90, 100],
-  [100, 105], [105, 110], [110, 115], [115, 120], [120, 125], [125, 130], [130, 135], [135, 140],
-  [140, 150], [150, 160], [160, 170], [170, 180]
-];
-export const ROW_START = 1;
+// ---------- Rameur ----------
 export const ROW_SPM = [18, 20];
-export const rowWatts = (lv) => `${ROW_LEVELS[lv][0]}–${ROW_LEVELS[lv][1]}`;
-
-export function rowFormat(level, minutes) {
-  const long = level >= 3; // au-delà de 100 W : blocs longs, comme la feuille de route
+/** Blocs courts tant que la puissance est basse, blocs longs ensuite. */
+export function rowFormat(watts, minutes) {
+  const long = watts >= 100;
   if (minutes <= 10) return { warm: 120, rounds: 4, work: 60, rest: 60 };
   if (minutes <= 20) return long ? { warm: 180, rounds: 3, work: 240, rest: 60 } : { warm: 180, rounds: 8, work: 60, rest: 60 };
   return long ? { warm: 240, rounds: 5, work: 240, rest: 60 } : { warm: 240, rounds: 10, work: 60, rest: 60 };
@@ -127,35 +126,13 @@ export function rowSegments(f) {
   return s;
 }
 
-// ---------- Activités libres ----------
-const ACT = {
-  swim: { type: 'SWIM', name: T('Natation', 'Swim'), minutes: 40 },
-  hike: { type: 'HIKE', name: T('Randonnée', 'Hike'), minutes: 90 },
-  walk: { type: 'OTHER', name: T('Marche', 'Walk'), minutes: 30 },
-  rower: { type: 'CONCEPT2', name: T('Rameur', 'Rower'), minutes: 20 },
-  gym: { type: 'WORK_GYM', name: T('Muscu', 'Strength'), minutes: 35 },
-  other: { type: 'OTHER', name: T('Autre', 'Other'), minutes: 30 }
+// ---------- Activités ----------
+const KINDS = {
+  strength: T('Renfo', 'Strength'), row: T('Rameur', 'Rower'), swim: T('Natation', 'Swim'), bike: T('Vélo', 'Bike'), hike: T('Randonnée', 'Hike'), walk: T('Marche', 'Walk'),
+  care: T('Routine dos', 'Back routine'), break: T('Pause debout', 'Standing break'), other: T('Activité', 'Activity')
 };
-export const activities = () => Object.entries(ACT).map(([id, a]) => ({ id, ...a, name: resolve(a.name) }));
-
-const TITLES = {
-  gym: T('Muscu', 'Strength'), gym_a: T('Muscu A', 'Gym A'), gym_b: T('Muscu B', 'Gym B'),
-  row: T('Rameur', 'Rower'), rower: T('Rameur', 'Rower'),
-  care: T('Soin du dos', 'Back care'), floor: T('Soin du dos', 'Back care'), relief: T('Jour doux', 'Easy day'),
-  desk: T('Sas bureau', 'Desk reset'), swim: T('Natation', 'Swim'), hike: T('Randonnée', 'Hike'), walk: T('Marche', 'Walk'), other: T('Activité', 'Activity')
-};
-const BY_TYPE = { WORK_GYM: 'gym', CONCEPT2: 'rower', CORE_SHIELD: 'floor', SWIM: 'swim', HIKE: 'hike' };
-export const kindOf = (w) => (TITLES[w.kind] ? w.kind : BY_TYPE[w.type] || 'other');
-/** Titre dans la langue courante ; un titre libre (ancien coach IA…) est gardé si la nature est inconnue. */
-export const titleOf = (w) => (kindOf(w) === 'other' && w.title ? w.title : resolve(TITLES[kindOf(w)]));
-
-/** Famille utilisée par le moteur. */
-export function familyOf(w) {
-  const k = kindOf(w);
-  if (k === 'gym' || k === 'gym_a' || k === 'gym_b') return 'gym';
-  if (k === 'row' || k === 'rower') return 'row';
-  if (k === 'care' || k === 'floor' || k === 'relief' || k === 'desk') return 'care';
-  return k;
-}
-
-export const PROTEIN_PER_KG = 1.6;
+export const kindName = (k) => resolve(KINDS[k] || KINDS.other);
+export const LOGGABLE = [['walk', 30], ['hike', 180], ['row', 20], ['swim', 40], ['bike', 40], ['strength', 30], ['other', 30]];
+export const isWalk = (w) => w.kind === 'walk' || w.kind === 'hike';
+export const isEngine = (w) => ['row', 'swim', 'bike', 'hike'].includes(w.kind);
+export const isEffort = (w) => w.kind === 'strength' || isEngine(w) || w.kind === 'other';

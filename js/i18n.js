@@ -23,7 +23,9 @@ const listeners = [];
 
 export const getLang = () => lang;
 export const locale = () => (lang === 'en' ? 'en-GB' : 'fr-FR');
-export const L = (fr, en) => (lang === 'en' ? en : fr);
+/** Espaces insécables du français : jamais de « : » en début de ligne. */
+const tidy = (s) => (typeof s === 'string' ? s.replace(/ ([:;!?»])/g, '\u00a0$1').replace(/« /g, '«\u00a0') : s);
+export const L = (fr, en) => (lang === 'en' ? en : tidy(fr));
 
 export function setLang(l) {
   if (!LANGS.includes(l) || l === lang) return;
@@ -42,7 +44,7 @@ export const T = (fr, en) => ({ [BI]: true, fr, en });
 export function resolve(v) {
   if (Array.isArray(v)) return v.map(resolve);
   if (v && typeof v === 'object') {
-    if (v[BI]) return lang === 'en' ? v.en : v.fr;
+    if (v[BI]) return lang === 'en' ? v.en : tidy(v.fr);
     const out = {};
     for (const k of Object.keys(v)) out[k] = resolve(v[k]);
     return out;

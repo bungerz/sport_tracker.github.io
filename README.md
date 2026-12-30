@@ -1,51 +1,48 @@
-# Health OS
+# Cairn
 
-Une appli pour **s’entraîner sans réveiller un dos fragile** (L4-L5). Chaque matin tu notes ton dos de 0 à 10, elle te donne une seule séance, et ta note du lendemain juge cette séance.
+Une application de sport pour les dos fragiles. Tu choisis quelque chose de concret à refaire (une journée en montagne avec un sac, porter sans y penser, ramer fort, voyager sans te raidir). Cairn découpe la route en repères. Chaque repère prouvé par ton carnet devient une pierre.
 
-PWA en français et en anglais, 100 % hors-ligne, sans compte : tout reste sur le téléphone.
+Français et anglais, hors ligne, sans compte ni serveur : les données restent sur le téléphone.
 
-## L’écran
+## Comment ça marche
 
-- **La question du matin.** Dos de 0 à 10, puis le temps disponible (10, 20 ou 35 min) et le lieu (salle ou maison).
-- **La séance du jour.** Chaque mouvement est montré par une figure animée et une phrase simple ; le nom vient ensuite. Toucher une carte ouvre la fiche : matériel et comment le reconnaître, mise en place, étapes, respiration, erreurs, remplaçants.
-- **La colonne.** Une vertèbre par jour, aujourd’hui à la base. Largeur : minutes d’entraînement. Couleur : ton dos le lendemain matin. La toucher ouvre le journal, où l’on corrige une note ou supprime une séance.
-- **Ce que ton dos m’apprend.** Des comptes (« 3 fois sur 4 »), affichés à partir de 5 séances suivies d’une réponse.
+- **Une question par jour** : « ton dos t'a empêché de faire quelque chose ? » (non, un peu, oui). Pas de note de douleur.
+- **Une étape par jour** : une marche, un gros morceau (renfo, endurance ou routine au sol), des pauses debout. La semaine vise cinq marches, deux renfos et une sortie d'endurance ; un jour raté glisse.
+- **Un juge calme** : un mauvais jour suspend les hausses. Seul un motif répété (deux jours freinés sur sept) allège la suite.
+- **Des essais plutôt que des soupçons** : quatre semaines, deux avec et deux sans, dans un ordre tiré au sort, puis un test statistique.
+- **Un plan de crise** en trois paliers, franchis selon les réponses et non selon le calendrier.
+- **Des séances mains libres** : la voix annonce, compte, lance le repos et enchaîne.
+- **Rappels** par fichier `.ics`, puisqu'un site statique ne peut pas envoyer de notifications.
+- **Rameur Concept2** : watts et cadence en direct par Bluetooth (PM5, Chrome ou Edge). Facultatif, et testé seulement avec un moniteur simulé.
 
-## La séance
+Cairn n'est pas un avis médical. Difficulté à uriner, entrejambe engourdi ou perte de force soudaine dans une jambe : appeler le 15 ou le 112.
 
-Un mouvement à la fois. Les trois premières fois, sa démonstration s’affiche avant de commencer (« Je le connais » la masque). Un tap termine une série : *Facile / Bien / Dur*. Minuteurs automatiques, annonces vocales, écran allumé, reprise après fermeture. « Ça fait mal » arrête le mouvement et l’allège la fois suivante.
+## Code
 
-## Les règles (`js/brain.js`)
+Modules JavaScript natifs, sans dépendance ni compilation.
 
-| Situation | Effet |
-| --- | --- |
-| Dos à 6 ou plus | Respiration et mouvements au sol, rien d’autre |
-| Dos à 4–5, ou montée nette depuis la veille | Mouvements à faible contrainte lombaire, mêmes charges |
-| Toutes les séries réussies **et** dos tranquille le lendemain | Charge +1 cran |
-| Dos moins bien le lendemain (+2 points, à 3 ou plus) | Seuls les suspects sont allégés : les mouvements les plus contraignants du jour et ceux qui venaient de monter |
-| Dos à peine moins bien (4 → 5) | Rien n’augmente |
-| Deux réveils de suite avec le même mouvement | Retour au mouvement plus doux de sa famille |
-| Plusieurs séances propres (3 au poids du corps, 4 avec charge) | Passage au mouvement suivant |
-| Séance réussie mais pas de réponse le lendemain | Charge maintenue |
-| Trois jours d’entraînement d’affilée | Soin du dos |
+| Fichier | Rôle |
+|---|---|
+| `js/engine.js` | Le moteur, en fonctions pures : juge, doses, séances, crise, essais |
+| `js/route.js` | Destinations, repères, pierres |
+| `js/map.js` | La carte : relief calculé, courbes de niveau, sentier |
+| `js/moves.js`, `js/guides.js` | Mouvements, familles, fiches et poses |
+| `js/figures.js` | Figures vectorielles animées |
+| `js/session.js` | Séance plein écran et voix |
+| `js/views.js`, `js/app.js` | Écrans, actions, rendu |
+| `js/store.js` | Stockage (`cairn_v1`), import de l'ancienne version |
+| `js/erg.js`, `js/calendar.js` | PM5 et fichier calendrier |
 
-Le rameur suit une seule feuille de route, de 70–80 W à 170–180 W, à 18–20 coups/min. Départ à 80–90 W : +1 palier après deux séances bien passées, −1 après un réveil.
+Les données de la version précédente (`health_os_*`) sont copiées au premier lancement et ne sont pas modifiées.
 
-Tout est recalculé depuis l’historique : corriger une note ou supprimer une séance corrige la suite.
+## Essayer et tester
 
-Ce n’est pas un outil médical. Douleur dans la jambe, engourdissement ou faiblesse : l’appli suspend les séances et renvoie vers un professionnel.
+```sh
+python3 -m http.server     # puis http://localhost:8000
+npm test                   # moteur, simulation du hasard, trames PM5, calendrier
+npm run e2e                # parcours complets, Playwright requis
+```
 
-## Installation
+`test/noise.test.mjs` simule un dos sur lequel l'entraînement n'a aucun effet, avec des variations quotidiennes réalistes. Il vérifie que le hasard ne freine presque jamais le plan et n'accuse presque jamais une activité.
 
-Ouvre le site dans Safari (**Partager → Sur l’écran d’accueil**) ou Chrome (**⋮ → Installer l’application**). Pense à exporter une sauvegarde de temps en temps (Réglages).
-
-## Technique
-
-HTML, CSS et modules JavaScript natifs : aucune dépendance, aucun build, GitHub Pages sert le dossier tel quel.
-
-- `js/brain.js` règles (fonctions pures) · `js/moves.js` mouvements, échelles, rameur · `js/guides.js` figures et fiches · `js/spine.js` la colonne · `js/home.js` écran et feuilles · `js/session.js` mode séance · `js/store.js` données · `js/app.js` actions
-- Données : `localStorage`, clés `health_os_*`. Les séances, charges et pesées des versions précédentes sont reprises.
-- Tests : `npm test` (règles) et `node test/e2e.cjs` (parcours complets, nécessite Playwright).
-- En local : `python3 -m http.server`, puis http://localhost:8000.
-- À chaque modification de fichiers, incrémenter `CACHE` dans `sw.js`.
-- Police Archivo, licence OFL (`fonts/OFL.txt`).
+Polices : Barlow et Barlow Condensed, licence OFL (`fonts/OFL.txt`).

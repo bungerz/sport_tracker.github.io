@@ -1,1 +1,8 @@
-{"type":"module","private":true,"scripts":{"test":"node --test test/brain.test.mjs"}}
+{
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "e2e": "node test/e2e.cjs"
+  }
+}

@@ -21,7 +21,8 @@ const toStr = (v) => {
 // html`<p>${userText}</p>` échappe automatiquement ; les fragments html imbriqués passent tels quels.
 export function html(strings, ...vals) {
   let out = strings[0];
-  for (let i = 0; i < vals.length; i++) out += toStr(vals[i]) + strings[i + 1];
+  // Un booléen seul disparaît, sauf comme valeur d'attribut (aria-pressed="true")
+  for (let i = 0; i < vals.length; i++) out += (typeof vals[i] === 'boolean' && strings[i].endsWith('="') ? String(vals[i]) : toStr(vals[i])) + strings[i + 1];
   return raw(out);
 }
 export const render = (v) => toStr(v);

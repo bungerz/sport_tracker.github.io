@@ -1,7 +1,7 @@
-// Health OS — service worker
+// Cairn, service worker
 // Réseau d'abord pour les fichiers de l'app (mises à jour immédiates),
 // cache en secours (fonctionnement 100 % hors-ligne).
-const CACHE = 'health-os-v13';
+const CACHE = 'cairn-v1';
 const ASSETS = [
   './',
   './index.html',
@@ -11,17 +11,23 @@ const ASSETS = [
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
-  './fonts/archivo.woff2',
+  './fonts/barlow-500.woff2',
+  './fonts/barlow-700.woff2',
+  './fonts/barlow-condensed-600.woff2',
   './js/app.js',
-  './js/store.js',
-  './js/lib.js',
-  './js/i18n.js',
-  './js/moves.js',
-  './js/brain.js',
-  './js/spine.js',
+  './js/calendar.js',
+  './js/engine.js',
+  './js/erg.js',
+  './js/figures.js',
   './js/guides.js',
-  './js/home.js',
-  './js/session.js'
+  './js/i18n.js',
+  './js/lib.js',
+  './js/map.js',
+  './js/moves.js',
+  './js/route.js',
+  './js/session.js',
+  './js/store.js',
+  './js/views.js'
 ];
 
 self.addEventListener('install', (event) => {
