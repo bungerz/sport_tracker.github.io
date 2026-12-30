@@ -19,7 +19,7 @@ let was = { sheet: '', view: '' };
 // ---------- Rendu ----------
 function draw() {
   Object.assign(feedback.settings, { sound: S.set.sound, haptics: S.set.haptics, voice: S.set.voice });
-  if (!S.ready && !S.setup) S.setup = { step: 0, bw: S.bw, trip: S.trip?.date || null, train: [...S.train] };
+  if (!S.ready && !S.setup) S.setup = { step: 0, bw: S.bw, trip: S.trip?.date >= S.day ? S.trip.date : null, train: [...S.train] };
   if (S.ready && !S.run) celebrate();
   const sheet = S.sheet ? `${S.sheet.type}|${S.sheet.id || ''}` : '', view = S.run ? `run|${S.run.phase}|${S.run.i ?? ''}` : S.setup ? `setup|${S.setup.step}` : S.tab;
   const top = sheet && sheet === was.sheet ? root.querySelector('.sheet-body')?.scrollTop : 0;
@@ -183,8 +183,17 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sheet)
 
 root.addEventListener('change', async (e) => {
   const { input } = e.target.dataset;
-  if (input === 'logday') { if (e.target.value && e.target.value <= S.day) actions.logDay(e.target.value); return; }
-  if (input === 'trip') { const v = e.target.value; if (v && v < S.day) return; if (S.setup) S.setup.trip = v || null; else S.trip = v ? { date: v } : null; commit(); return; }
+  // Pas de nouveau rendu ici : il fermerait le sélecteur de date, ou couperait la saisie au clavier
+  if (input === 'logday') {
+    const v = e.target.value;
+    if (v && v <= S.day) { S.sheet.day = v; root.querySelectorAll('[data-act=logDay]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v)); }
+    return;
+  }
+  if (input === 'trip') {
+    const v = e.target.value >= S.day ? e.target.value : null;
+    if (S.setup) S.setup.trip = v; else { S.trip = v ? { date: v } : null; persist(); }
+    return;
+  }
   if (input === 'at') { S.sheet.at = e.target.value; return; }
   if (input !== 'import') return;
   const file = e.target.files?.[0];

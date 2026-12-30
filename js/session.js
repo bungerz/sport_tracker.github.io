@@ -242,7 +242,8 @@ export function runAction(act, v) {
     }
     case 'skip': next(r); if (r.phase === 'rest') ready(r); break;
     case 'swap': { // machine prise : l'app choisit le remplaçant
-      const x = stand(S, S.day, it.id, r.items.map((y) => y.id));
+      r.busy = [...(r.busy || []), it.id]; // une machine déjà prise n'est pas reproposée
+      const x = stand(S, S.day, it.id, [...r.busy, ...r.items.map((y) => y.id)]);
       if (x) { Object.assign(it, x, { w: x.w || 0, warm: false }); ready(r); } else { next(r); if (r.phase === 'rest') ready(r); }
       break;
     }

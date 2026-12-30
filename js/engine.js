@@ -12,6 +12,7 @@
 import { L } from './i18n.js';
 import { dayKey, fromKey, addDays, startOfWeek, clamp } from './lib.js';
 import { move, hasMove, SIDE, insteadOf } from './moves.js';
+import { isOuting } from './route.js';
 
 const shift = (k, n) => dayKey(addDays(fromKey(k), n));
 export const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 864e5);
@@ -49,7 +50,7 @@ export const sessionDays = (db, day) => [...new Set(db.log.filter((w) => w.kind 
 
 /** { left, taper } dans les six semaines avant la sortie de ski, sinon null. */
 export function skiPrep(db, day) {
-  if (!db.trip || db.trip.done || day > db.trip.date) return null;
+  if (!db.trip || db.trip.done || day > db.trip.date || db.log.some((w) => isOuting(db, w) && dayKey(w.date) < day)) return null; // passée, ou déjà faite
   const left = daysBetween(day, db.trip.date);
   return left > SKI_LEAD ? null : { left, taper: left <= 7 };
 }
@@ -116,6 +117,7 @@ function buildTarget(m, list, last, w, state) {
   const [lo, hi] = m.reps, min = least(last), by = stepOf(m);
   const lighter = Math.max(Math.min(w, m.min), w - m.inc), before = list[list.length - 2];
   const same = (e) => e?.sets.length > 0 && weightOf(e.sets) === w;
+  if (!m.inc && min < lo) return { w, r: lo, change: 'hold', why: L(`Vise ${lo} répétitions propres, quitte à souffler au milieu.`, `Aim for ${lo} clean reps, even with a breath halfway.`) };
   if (min < lo - 2 * by || (min < lo && same(before) && least(before) < lo)) return { w: lighter, r: lo, change: 'down', why: L('Trop lourd pour l’instant : un cran de moins, même effort.', 'Too heavy for now: one notch less, same effort.') };
   if (state === 'hold') return { w, r: clamp(min, lo, hi), change: 'hold', why: L('Pareil que la dernière fois : on ne monte rien pour l’instant.', 'Same as last time: nothing goes up for now.') };
   if (min < lo) return { w, r: lo, change: 'hold', why: L(`Presque : même charge, vise ${lo} partout.`, `Nearly there: same load, aim for ${lo} on every set.`) };
@@ -138,7 +140,7 @@ export function targetFor(db, H, id, state, day, hard = stageOf(db, day) === 'mu
   if (gap >= 60) return { w: cut(0.65), r: lo, change: 'down', why: L('Longue pause : on repart nettement plus léger.', 'A long break: restarting much lighter.') };
   if (gap >= 21) return { w: lighter, r: lo, change: 'down', why: L('Plus de trois semaines sans lui : on reprend plus léger.', 'Over three weeks without it: restarting lighter.') };
   if (state === 'ease' || state === 'flare') return last.ease ? { w, r: lo, change: 'hold', why: L('Toujours allégé, le temps que ton dos se calme.', 'Still lighter while your back settles.') } : { w: lighter, r: lo, change: 'down', why: L('Semaine allégée : un cran de moins partout.', 'Easy week: one notch less everywhere.') };
-  if (hard && m.inc && !m.step && last.sets.length) return buildTarget(m, list, last, w, state);
+  if (hard && !m.step && last.sets.length) return buildTarget(m, list, last, w, state);
   const q = quality(m, last);
   if (q.struggled) return { w: m.inc ? Math.max(Math.min(w, m.min), w - m.inc) : 0, r: m.step && last.sets.length ? clamp(least(last), lo, hi) : lo, change: m.inc ? 'down' : 'hold', why: L('C’était dur la dernière fois : on retrouve un geste propre.', 'It was hard last time: getting clean form back.') };
   const min = least(last);
@@ -186,7 +188,7 @@ const minutes = (items) => Math.max(1, Math.round(items.reduce((a, it) => a + se
 
 /** Le socle dos : quatre gestes, une série chacun. */
 function base(db, H, day, state) {
-  const ids = ['bird_dog', sideRung(H), 'deadbug', 'glute_bridge'].filter((id) => !isOut(H, db.skip, id, day));
+  const ids = ['bird_dog', sideRung(H), 'deadbug', 'glute_bridge'].map((id) => [id, ...insteadOf(id)].find((x) => !isOut(H, db.skip, x, day))).filter(Boolean);
   if (ids.length < 2) ids.push('breathing_360');
   return ids.map((id) => ({ id, sets: 1, rest: HOP, fixed: true, part: 'core', ...targetFor(db, H, id, state, day, false) }));
 }
@@ -204,16 +206,22 @@ export function letterOf(db, day) {
   return last?.plan === 'A' ? 'B' : 'A';
 }
 
+/** L'avis du juge, sans aucune hausse dans la dernière semaine avant le ski. */
+function mood(db, day) {
+  const j = judge(db, day), light = !!skiPrep(db, day)?.taper;
+  return { ...j, light, state: light && j.state === 'go' ? 'hold' : j.state };
+}
+
 /** Remplaçant d'un geste pendant la séance (machine prise), ou null. */
 export function stand(db, day, id, taken) {
-  const H = history(db), { state } = judge(db, day), cap = state === 'ease' ? 1 : 3;
+  const H = history(db), { state } = mood(db, day), cap = state === 'ease' ? 1 : 3;
   const y = insteadOf(id).find((x) => move(x).cost <= cap && !isOut(H, db.skip, x, day) && !taken.includes(x));
   return y ? { id: y, ...targetFor(db, H, y, state, day) } : null;
 }
 
 export function session(db, day) {
-  const H = history(db), stage = stageOf(db, day), letter = letterOf(db, day), light = !!skiPrep(db, day)?.taper, { state: s, why } = judge(db, day);
-  const state = light && s === 'go' ? 'hold' : s, soft = state === 'ease' || state === 'flare', cap = soft ? 1 : 3;
+  const H = history(db), stage = stageOf(db, day), letter = letterOf(db, day), { state, why, light } = mood(db, day);
+  const soft = state === 'ease' || state === 'flare', cap = soft ? 1 : 3;
   const sets = light ? 1 : stage === 'ski' || soft || sessionDays(db, day).length < 12 ? 2 : 3;
   const items = base(db, H, day, state);
   const add = (ids, x) => {
@@ -230,7 +238,7 @@ export function session(db, day) {
 
 /** Pas le temps, ou pas la salle : le socle deux fois, au sol. */
 export function short(db, day) {
-  const s = judge(db, day).state, one = base(db, history(db), day, s), items = [...one, ...one.map((it) => ({ ...it }))];
+  const one = base(db, history(db), day, mood(db, day).state), items = [...one, ...one.map((it) => ({ ...it }))];
   return { type: 'care', items, min: minutes(items) };
 }
 
@@ -281,8 +289,9 @@ export function today(db, day) {
   const w = ws.find((x) => x.kind === 'strength') || ws.find((x) => x.kind === 'ski') || (what === 'session' && ws.find((x) => x.kind === 'care'));
   if (w) return { ...o, kind: 'done', w };
   if (what === 'session') return { ...o, kind: 'session', plan: session(db, day) };
-  // Un jour de repos sans séance la veille : avancer reste possible
-  return { ...o, kind: what, walk: dow(day) >= 5 ? 30 : 15, early: what === 'rest' && !(last && daysBetween(last, day) < 2) };
+  // Un jour de repos sans séance la veille : avancer celle de la semaine reste possible
+  const week = (k) => dayKey(startOfWeek(fromKey(k)));
+  return { ...o, kind: what, walk: dow(day) >= 5 ? 30 : 15, early: what === 'rest' && !(last && daysBetween(last, day) < 2) && !!next && week(next) === week(day) };
 }
 
 export function weekStats(db, day) {

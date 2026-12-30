@@ -129,12 +129,14 @@ const tests = {
     await skipTo(page, 'Presse à cuisses');
     await page.click('[data-act="r:swap"]');
     assert.equal(await page.textContent('.r-body h1'), 'Goblet squat');
+    await page.click('[data-act="r:swap"]');
+    assert.equal(await page.textContent('.r-body h1'), 'Montée sur banc'); // jamais retour à la machine prise
     await page.click('[data-act="r:go"]');
-    await run(60);
+    await run(90);
     await page.click('[data-act="r:quit"]');
     await page.click('[data-act="r:save"]');
     const s = (await db()).log[0].sets[0];
-    assert.deepEqual([s.id, s.w > 0], ['goblet_squat', true]);
+    assert.deepEqual([s.id, s.r > 0], ['step_up', true]);
   },
 
   async 'pain: the move is dropped, leg pain pauses training'({ page, db }) {
@@ -277,10 +279,11 @@ const tests = {
     await page.click('[data-act=train][data-v="4"]');
     assert.deepEqual((await db()).train, [0, 2, 4]); // tant qu'il en manque un, rien ne change
     await page.click('[data-act=train][data-v="5"]');
-    await page.fill('[data-input=trip]', key(47));
-    await page.locator('[data-input=trip]').blur();
+    await page.focus('[data-input=trip]');
+    await page.keyboard.type('02122027');
     const d = await db();
-    assert.deepEqual([d.bw, d.train, d.trip.date], [69, [0, 2, 5], key(47)]);
+    assert.deepEqual([d.bw, d.train, d.trip.date], [69, [0, 2, 5], await page.inputValue('[data-input=trip]')]);
+    assert.match(d.trip.date, /^2027-(02-12|12-02)$/); // au clavier, la saisie va au bout
     await page.click('.sheet header .ib');
     assert.match(await page.textContent('.phases, .day'), /Séance de ce soir/);
   },

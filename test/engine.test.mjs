@@ -69,6 +69,19 @@ test('a move that hurts twice in a row is replaced for six weeks, by the app its
   assert.equal(stand(DB(), D(0), 'seated_leg_curl', ['seated_leg_curl', 'hip_thrust']), null);
 });
 
+test('the back base always keeps a side plank: the knee version stands in while the other is out', () => {
+  const s = (n) => lift(n, sets('side_plank_knees', 1, 0, 35)), h = (n) => lift(n, [], { hurt: ['side_plank'] }), ids = (db, n) => session(db, D(n)).items.map((i) => i.id);
+  const hurt = [s(1), s(3), s(5), h(7), h(9), s(11), s(13), s(15)];
+  assert.equal(sideRung(history(DB({ log: hurt }))), 'side_plank'); // l'échelle remonte, mais le geste reste sorti
+  assert.ok(ids(DB({ log: hurt }), 17).includes('side_plank_knees'));
+  assert.ok(ids(DB({ log: hurt.slice(0, 3), skip: { side_plank: true } }), 7).includes('side_plank_knees'));
+});
+
+test('muscle stage: a bodyweight stand-in progresses on hard sets too', () => {
+  const next = (r) => { const db = DB({ log: [lift(1, sets('incline_pushup', 3, 0, r, 'hard'))] }), t = targetFor(db, history(db), 'incline_pushup', 'go', D(3), true); return [t.w, t.r]; };
+  assert.deepEqual([next(11), next(12), next(4)], [[0, 12], [0, 12], [0, 6]]);
+});
+
 test('every session: back base first, four muscle moves, A and B alternate', () => {
   const db = DB();
   const a = session(db, D(0));
@@ -100,6 +113,7 @@ test('days: never two evenings in a row, a missed session slides, a new week sta
   assert.equal(nextSession(DB({ since: D(3) }), D(3)), D(4));
   assert.equal(today(DB({ log: [lift(0)] }), D(1)).early, false);
   assert.equal(today(DB({ since: D(3) }), D(3)).early, true);
+  assert.equal(today(DB({ log: [lift(0), lift(2), lift(4)] }), D(6)).early, false); // dimanche : lundi appartient à la semaine suivante
 });
 
 test('ten minutes at home close the evening, the full session slides', () => {
@@ -119,6 +133,22 @@ test('ski: six weeks of preparation, a light last week, fresh legs, then the nex
   assert.ok(session(db, D(0)).items.some((i) => i.id === 'incline_walk'));
   assert.equal(stageOf(db, D(34)), 'core');
   assert.equal(stageOf({ ...db, trip: { date: D(33), done: true } }, D(10)), 'core');
+});
+
+test('ski: a lesson taken early is not the outing; going a day early is', () => {
+  const trip = { date: D(33) }, early = DB({ trip, log: [go(10, 'ski', 60)] }), eve = DB({ trip, log: [go(32, 'ski', 90)] });
+  assert.ok(!stones(early).ski && stageOf(early, D(11)) === 'ski');
+  assert.ok(stones(eve).ski && stageOf(eve, D(33)) === 'core');
+  assert.equal(due(eve, D(33)), 'after');
+  // Dernière semaine : même un remplaçant ne monte pas
+  const db = DB({ trip, log: [lift(20, sets('goblet_squat', 2, 10, 12))] });
+  assert.equal(stand(db, D(28), 'leg_press', ['leg_press']).w, 10);
+  assert.equal(stand({ ...db, trip: null }, D(28), 'leg_press', ['leg_press']).w, 12);
+});
+
+test('a treadmill stone declared by hand survives the ski day', () => {
+  const db = DB({ trip: { date: D(33) }, own: { slope6: D(5) } });
+  for (const n of [33, 34, 60]) assert.ok(stones({ ...db, day: D(n) }).slope6, D(n));
 });
 
 test('flare: steps follow the answers, and the plan stays gentle', () => {

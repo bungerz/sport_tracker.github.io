@@ -31,8 +31,11 @@ export function marksOf(db) {
   const bw = db.base?.bw || db.bw || 75, trip = db.trip && !db.trip.done ? db.trip : null;
   return STAGES.flatMap((stage) => STAGE[stage].marks.map((m) => ({ ...m, stage })))
     .map((m) => { if (m.dim !== 'load') return m; const x = move(m.move); return { ...m, v: Math.min(x.max, Math.max(x.min, Math.round((bw * m.part) / x.inc) * x.inc)) }; })
-    .filter((m) => (m.dim === 'ski' ? trip || proof(db, m) : m.dim === 'slope' ? (trip && dayOf(db) <= trip.date) || proof(db, m) : true));
+    .filter((m) => (m.dim === 'ski' ? trip || proof(db, m) : m.dim === 'slope' ? (trip && dayOf(db) <= trip.date) || db.own?.[m.id] || proof(db, m) : true));
 }
+
+/** Une sortie de ski compte si elle a lieu au jour prévu, à deux jours près, ou après : un cours pris avant ne finit pas l'étape. */
+export const isOuting = (db, w) => w.kind === 'ski' && (!db.trip || db.trip.done || dayKey(w.date) >= shift(db.trip.date, -2));
 
 const each = (m) => (move(m.move).pair ? `2 × ${m.v} kg` : `${m.v} kg`);
 export function markName(m) {
@@ -63,13 +66,13 @@ export function markShort(m) {
 export const movesFor = (m) => (m.move ? [m.move] : { carry: ['suitcase_carry'], lift: ['db_rdl'], side: ['side_plank', 'side_plank_knees'], slope: ['incline_walk'] }[m.dim] || []);
 
 /** Ce que cette séance vaut pour ce repère, dans son unité. Atteint quand la valeur est au moins m.v. */
-function worth(m, w, rank) {
+function worth(m, w, rank, db) {
   const top = (ids, val, ok) => Math.max(0, ...(w.sets || []).filter((s) => ids.includes(s.id) && !(w.hurt || []).includes(s.id) && ok(s)).map(val));
   switch (m.dim) {
     case 'sess': return w.kind === 'strength' ? rank(w) : 0;
     case 'side': return top(['side_plank', 'side_plank_knees'], (s) => s.r, () => true);
     case 'slope': return top(['incline_walk'], (s) => s.w, (s) => s.r >= 700);
-    case 'ski': return w.kind === 'ski' ? 1 : 0;
+    case 'ski': return isOuting(db, w) ? 1 : 0;
     case 'carry': return top(['suitcase_carry'], (s) => s.w, (s) => s.r >= 30);
     case 'lift': return top(['db_rdl'], (s) => s.w, (s) => s.r >= 8);
     default: return top([m.move], (s) => s.w, (s) => s.r >= 8);
@@ -88,7 +91,7 @@ function ranker(log) {
 }
 /** La première séance qui prouve ce repère. Un compte de séances ne dépend pas du lendemain. */
 function proof(db, m, log = mine(db), rank = ranker(log)) {
-  return log.find((w) => worth(m, w, rank) >= m.v && (['sess', 'ski'].includes(m.dim) || held(db, dayKey(w.date))));
+  return log.find((w) => worth(m, w, rank, db) >= m.v && (['sess', 'ski'].includes(m.dim) || held(db, dayKey(w.date))));
 }
 
 /** { idRepère: { day, own? } } : prouvé par le carnet, ou déclaré à la main. */
@@ -104,7 +107,7 @@ export function stones(db) {
 
 /** Meilleure valeur connue pour un repère, avec son texte. */
 export function bestOf(db, m) {
-  const log = mine(db), rank = ranker(log), v = Math.max(0, ...log.map((w) => worth(m, w, rank)));
+  const log = mine(db), rank = ranker(log), v = Math.max(0, ...log.map((w) => worth(m, w, rank, db)));
   return { v, part: m.v ? Math.min(1, v / m.v) : 0, text: v && m.dim !== 'ski' ? `${m.move && move(m.move).pair ? '2 × ' : ''}${String(m.dim === 'lift' ? 2 * v : v).replace('.', L(',', '.'))} ${UNIT[m.dim] || ''}`.trim() : '' };
 }
 

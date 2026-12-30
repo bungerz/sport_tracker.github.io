@@ -8,7 +8,7 @@ import { S, entriesOf, storageFailed } from './store.js';
 import { move, PARTS, MOVE_IDS, kindName, LOGGABLE } from './moves.js';
 import { guide } from './guides.js';
 import { figure, figureLesson } from './figures.js';
-import { route, STAGES, stageName, bestOf, movesFor } from './route.js';
+import { route, STAGES, stageName, bestOf, movesFor, isOuting } from './route.js';
 import { today, due, weekStats, stageOf, sessionDays, CORE_SESSIONS, protein, skiPrep, history, flareStep, pastFlares, daysBetween } from './engine.js';
 import { mapView, cairnAt } from './map.js';
 import { doseText, loadText } from './session.js';
@@ -111,7 +111,7 @@ function flareDay(t) {
 
 /** Le ski est passé sans rien au carnet : on demande une fois, puis le plan continue. */
 function tripOver() {
-  if (!S.trip || S.trip.done || S.day <= S.trip.date || S.log.some((w) => w.kind === 'ski' && dayKey(w.date) >= S.trip.date)) return '';
+  if (!S.trip || S.trip.done || S.day <= S.trip.date || S.log.some((w) => isOuting(S, w))) return '';
   return card('note', html`<h2>${L('Alors, ce ski de fond ?', 'So, how was the skiing?')}</h2><button class="btn wide" data-act="log" data-v="ski|90|${S.trip.date}">${L('Noter ma sortie', 'Log my outing')}</button><button class="link" data-act="tripEnd">${L('Je n’y suis pas allé', 'I didn’t go')}</button>`);
 }
 
