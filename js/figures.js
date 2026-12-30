@@ -101,6 +101,7 @@ const WALK = (() => {
 })();
 
 export function poseAt(fig, x) {
+  x = ((x % 1) + 1) % 1;
   if (fig.walk) {
     const s = (x * 4) % 4, i = Math.floor(s), P = blend(WALK[i], WALK[(i + 1) % 4], s - i, true);
     const f = blend(WALK[i], WALK[(i + 1) % 4], s - i);
@@ -300,7 +301,7 @@ export function figureLesson(id) {
 let live = [], raf = 0, seen = null, last = 0;
 
 function update(o, now) {
-  const { fig, el } = o, x = ((now - o.t0) / 1000 / o.dur) % (fig.alt ? 2 : 1);
+  const { fig, el } = o, x = (Math.max(0, now - o.t0) / 1000 / o.dur) % (fig.alt ? 2 : 1);
   const P = poseAt(fig, fig.alt ? x / 2 : x), D = bodyPaths(P, fig);
   for (const [k, n] of o.body) if (D[k]) n.setAttribute('d', D[k]);
   for (const [pr, n] of o.props) {

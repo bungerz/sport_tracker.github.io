@@ -4,8 +4,8 @@ import { judge, walkDose, longWalk, strength, targetFor, history, rungOf, rowWat
 import { route, stones, DESTS, marksOf, markName, movesFor } from '../js/route.js';
 import { TRACKS, MOVE_IDS, move, swapsFor, CARE, BREAKS } from '../js/moves.js';
 import { clean, fromOld } from '../js/store.js';
-import { hasGuide, guide } from '../js/guides.js';
-import { frameAt } from '../js/figures.js';
+import { hasGuide, guide, figOf } from '../js/guides.js';
+import { frameAt, poseAt } from '../js/figures.js';
 import { render, dayKey, addDays, fromKey } from '../js/lib.js';
 
 const D = (n) => dayKey(addDays(new Date(2026, 2, 2, 12), n)); // D(0) = lundi 2 mars 2026
@@ -178,6 +178,12 @@ test('every movement has a guide, texts in both languages, and a figure without 
   }
   for (const [id] of [...CARE.floor, ...CARE.relief, ...BREAKS]) assert.ok(move(id));
   for (const id of ['goblet_squat', 'lat_pulldown']) assert.ok(swapsFor(id, 'gym').length);
+});
+
+test('figures survive a frame stamped just before they were attached', () => {
+  for (const id of ['walk', 'pack_walk', 'suitcase_carry', 'rower', 'deadbug']) for (const x of [-0.001, -0.4, 0.999, 1]) {
+    for (const p of Object.values(poseAt(figOf(id), x))) if (p) assert.ok(p.every(Number.isFinite), `${id} ${x}`);
+  }
 });
 
 test('old data is converted without losing sessions, loads or ratings', () => {

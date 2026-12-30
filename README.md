@@ -45,4 +45,6 @@ npm run e2e                # parcours complets, Playwright requis
 
 `test/noise.test.mjs` simule un dos sur lequel l'entraînement n'a aucun effet, avec des variations quotidiennes réalistes. Il vérifie que le hasard ne freine presque jamais le plan et n'accuse presque jamais une activité.
 
+`test/reach.test.mjs` suit le plan jour après jour et vérifie que chaque destination est atteignable.
+
 Polices : Barlow et Barlow Condensed, licence OFL (`fonts/OFL.txt`).

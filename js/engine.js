@@ -72,6 +72,8 @@ export function longWalk(db, day) {
     kg = Math.min(next.v, had + 2);
     min = Math.max(30, Math.min(best, 45));
   } else if (next?.dim === 'walk') min = Math.min(min, Math.max(next.v, dose));
+  else if (next?.dim === 'trip') { min = Math.min(min, next.v); if (state === 'go') kg = Math.min(next.kg, Math.max(0, ...walks.map((w) => w.kg || 0)) + 2); }
+  else if (!next) min = Math.min(min, Math.max(60, dose * 1.4)); // plus de repère de marche : on entretient
   return { min: min > 100 ? roundTo(min, 15) : min >= 30 ? roundTo(min, 5) : Math.round(min), kg };
 }
 
@@ -155,10 +157,13 @@ export function strength(db, { day, minutes = 20, place = 'gym', state = judge(d
   }
   const latest = (s) => slots[s].map((x) => x.seen).sort().pop() || '';
   const order = Object.keys(slots).sort((a, b) => (slots[b].some((x) => x.want) - slots[a].some((x) => x.want)) || (latest(a) < latest(b) ? -1 : latest(a) > latest(b) ? 1 : ORDER.indexOf(a) - ORDER.indexOf(b)));
-  const sets = minutes >= 35 ? 3 : 2, rest = db.set?.rest || 60, items = [];
+  const base = minutes >= 35 ? 3 : 2, rest = db.set?.rest || 60, items = [];
+  // Le repère des montées compte le total d'une séance : il faut assez de séries pour l'atteindre
+  const climb = state === 'go' ? route(db).marks.find((m) => !m.got && m.dim === 'steps')?.v || 0 : 0;
   let sec = 0;
   for (const s of order) {
     const aimed = slots[s].filter((x) => x.want), pick = (aimed.length ? aimed : slots[s]).sort((a, b) => (a.seen < b.seen ? -1 : a.seen > b.seen ? 1 : 0))[0];
+    const sets = pick.id === 'step_up' ? Math.max(base, Math.ceil(climb / move('step_up').reps[1])) : base;
     const it = { id: pick.id, sets, slot: s, ...targetFor(db, H, pick.id, state, day) };
     const cost = 35 + sets * (setSeconds(move(it.id), it.r) + rest);
     if (items.length && sec + cost > minutes * 60 + 45) continue;

@@ -114,7 +114,7 @@ export const ROW_SPM = [18, 20];
 export function rowFormat(watts, minutes) {
   const long = watts >= 100;
   if (minutes <= 10) return { warm: 120, rounds: 4, work: 60, rest: 60 };
-  if (minutes <= 20) return long ? { warm: 180, rounds: 3, work: 240, rest: 60 } : { warm: 180, rounds: 8, work: 60, rest: 60 };
+  if (minutes <= 20) return long ? { warm: 240, rounds: 3, work: 240, rest: 60 } : { warm: 180, rounds: 8, work: 60, rest: 60 };
   return long ? { warm: 240, rounds: 5, work: 240, rest: 60 } : { warm: 240, rounds: 10, work: 60, rest: 60 };
 }
 export function rowSegments(f) {
