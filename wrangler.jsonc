@@ -1,0 +1,7 @@
+{
+  // Publication sur Cloudflare Workers : le site est servi tel quel, sans construction.
+  "name": "cairn",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "." }
+}
