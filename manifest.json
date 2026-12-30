@@ -4,7 +4,7 @@
   "short_name": "Cairn",
   "description": "Trois séances par semaine pour un dos solide, puis du muscle. Chaque progrès devient une pierre.",
   "lang": "fr",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

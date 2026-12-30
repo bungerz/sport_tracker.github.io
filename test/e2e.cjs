@@ -5,6 +5,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), assert
 const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const server = http.createServer((q, r) => {
+  if (q.url.split('?')[0] === '/index.html') { r.writeHead(308, { location: '/' }); return r.end(); } // comme Cloudflare Pages
   const f = path.join(ROOT, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]);
   fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'text/plain' }); r.end(b); });
 });
@@ -333,7 +334,9 @@ const tests = {
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload();
     await ctx.setOffline(true);
-    await page.reload();
+    await page.goto(new URL('/index.html', page.url()).href); // ancien raccourci
+    assert.equal(await page.locator('.day').count(), 1);
+    await page.goto(new URL('/', page.url()).href);
     await page.click('[data-act=tab][data-v=route]');
     assert.equal(await page.locator('.m-full g[role=button]').count(), 18);
     assert.ok(await page.evaluate(() => document.fonts.ready.then(() => document.fonts.check('600 20px "Barlow Condensed"'))));

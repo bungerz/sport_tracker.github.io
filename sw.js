@@ -1,10 +1,11 @@
 // Cairn, service worker
 // Réseau d'abord pour les fichiers de l'app (mises à jour immédiates),
 // cache en secours (fonctionnement 100 % hors-ligne).
-const CACHE = 'cairn-v1';
+const CACHE = 'cairn-v2';
+// La page n'est gardée que sous './' : certains hébergeurs redirigent index.html,
+// et une réponse redirigée ne peut pas ouvrir l'app.
 const ASSETS = [
   './',
-  './index.html',
   './styles.css',
   './manifest.json',
   './icon.svg',
@@ -51,14 +52,14 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res && res.ok) {
+        if (res && res.ok && !res.redirected) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
         }
         return res;
       })
       .catch(() =>
-        caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : undefined))
+        caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./') : undefined))
       )
   );
 });
