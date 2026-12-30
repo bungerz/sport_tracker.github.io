@@ -241,7 +241,6 @@ function propSvg(pr, i, P, x) {
     case 'bar': return g('<path class="f-bar thick" d="M-11 0H11"/>');
     case 'seat': return g('<rect class="f-box" x="-11" y="3" width="22" height="5" rx="2.5"/>');
     case 'plate': return g('<path class="f-plate" d="M-6 -17L14 11"/>');
-    case 'pack': return g('<path class="f-pack" d="M-3 -4Q-16 -5 -17 8V24Q-16 31 -9 31L-2 29Z"/><path class="f-strap" d="M-3 0Q5 1 3 14"/>');
     case 'cable': return `<line data-p="${i}" class="f-cable" x1="${pr.from[0]}" y1="${pr.from[1]}" x2="${r1(P[pr.to][0])}" y2="${r1(P[pr.to][1])}"/>`;
     case 'belly': return `<ellipse data-p="${i}" class="f-belly" cx="${pr.c[0]}" cy="${pr.c[1]}" rx="${r1(mix(pr.a[0], pr.b[0], phaseAt(x)))}" ry="${r1(mix(pr.a[1], pr.b[1], phaseAt(x)))}"/>`;
     case 'arrow': { const [x, y] = pr.a, z = pr.b[1]; return `<path class="f-arrow" d="M${x} ${y}V${z}M${x - 4} ${z + 5}L${x} ${z}L${x + 4} ${z + 5}"/>`; }
@@ -263,8 +262,9 @@ function draw(fig, x, tight) {
   const props = fig.props.filter((p) => !(tight && p.t === 'above')).map((p) => ({ p, s: propSvg(p, fig.props.indexOf(p), P, x) }));
   const layer = (fn) => props.filter(({ p }) => fn(p)).map((o) => o.s).join('');
   const behind = (p) => BEHIND.has(p.t) || (p.t === 'pad' && p.a);
-  const pack = layer((p) => p.t === 'pack');
-  return layer(behind) + L(FAR, !fig.a?.s1) + layer((p) => p.at === 'w2') + L(MID) + L(NEAR) + pack + layer((p) => !behind(p) && p.at !== 'w2' && p.t !== 'pack') + L(ARM);
+  const out = layer(behind) + L(FAR, !fig.a?.s1) + layer((p) => p.at === 'w2') + L(MID) + L(NEAR) + layer((p) => !behind(p) && p.at !== 'w2') + L(ARM);
+  // Tapis en pente : le sol s'incline, le corps reste d'aplomb
+  return fig.slope ? `<g transform="translate(0 ${r1(100 * Math.tan((fig.slope * Math.PI) / 180) - 6)}) skewY(${-fig.slope})">${out}</g>` : out;
 }
 
 const BOX = '0 0 200 145';

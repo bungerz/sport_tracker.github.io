@@ -1,135 +1,121 @@
 // ============================================================
-// Destinations et repères. Un repère est une chose que le dos sait faire,
-// prouvée par le carnet : c'est une pierre du cairn.
+// Le sentier : trois étapes, et des repères prouvés par le carnet.
+// Chaque repère posé est une pierre du cairn.
 // ============================================================
 
 import { T, L, resolve } from './i18n.js';
 import { dayKey, fromKey, addDays } from './lib.js';
-import { isWalk } from './moves.js';
+import { move } from './moves.js';
 
 const shift = (k, n) => dayKey(addDays(fromKey(k), n));
 
-// dim : ce qui est mesuré. v : la valeur à atteindre. gym : demande des haltères.
-const walk = (v) => ({ id: `walk${v}`, dim: 'walk', v });
-const pack = (v) => ({ id: `pack${v}`, dim: 'pack', v });
-const carry = (v) => ({ id: `carry${v}`, dim: 'carry', v, gym: true });
-const squat = (v) => ({ id: `squat${v}`, dim: 'squat', v, gym: true });
-const hinge = (v) => ({ id: `hinge${v}`, dim: 'hinge', v, gym: true });
-const steps = (v) => ({ id: `steps${v}`, dim: 'steps', v });
+// dim : ce qui est mesuré. v : la valeur à atteindre.
+const sess = (v) => ({ id: `sess${v}`, dim: 'sess', v });
 const side = (v) => ({ id: `side${v}`, dim: 'side', v });
-const row = (min, w) => ({ id: `row${min}_${w}`, dim: 'row', v: w, min, rower: true });
-const breaks = (v) => ({ id: `breaks${v}`, dim: 'breaks', v });
+const carry = (v) => ({ id: `carry${v}`, dim: 'carry', v });
+/** Charge visée : une part du poids du corps, arrondie au cran de la machine. */
+const load = (move, part) => ({ id: `${move}_${Math.round(part * 100)}`, dim: 'load', move, part });
 
-const DEST = {
-  mountain: {
-    name: T('Une grande journée en montagne, sac au dos', 'A full mountain day with a pack'), short: T('La montagne', 'The mountain'),
-    marks: [walk(20), side(30), walk(30), steps(20), carry(8), walk(45), pack(4), squat(10), walk(60), carry(12), pack(8), steps(30), walk(90), { id: 'half', dim: 'walk', v: 180 }, { id: 'summit_mountain', dim: 'trip', v: 300, kg: 6 }]
-  },
-  carry: {
-    name: T('Tout porter sans y penser', 'Carry anything without a second thought'), short: T('Porter', 'Carrying'),
-    marks: [walk(20), side(20), carry(8), squat(8), walk(30), hinge(6), carry(12), side(30), squat(14), hinge(10), carry(16), walk(45), squat(18), carry(20), { id: 'carry24', dim: 'carry', v: 24, gym: true }]
-  },
-  row: {
-    name: T('Ramer 30 minutes, fort et serein', 'Row 30 minutes, strong and relaxed'), short: T('Le rameur', 'The rower'),
-    marks: [walk(20), row(10, 70), side(20), row(18, 80), walk(30), carry(8), row(18, 90), hinge(6), side(30), row(18, 100), carry(12), row(28, 100), hinge(10), row(28, 110), row(28, 120)]
-  },
-  desk: {
-    name: T('Rester assis, voyager, sans se raidir', 'Sit, travel and never stiffen up'), short: T('Le voyage', 'The journey'),
-    marks: [walk(15), breaks(3), side(20), walk(20), breaks(10), walk(30), side(30), steps(20), carry(8), walk(45), breaks(16), carry(12), walk(60), { id: 'trip_desk', dim: 'self', v: 1 }]
-  }
+const STAGE = {
+  ski: { name: T('Prêt pour le ski', 'Ready to ski'), marks: [sess(3), side(25), { id: 'slope6', dim: 'slope', v: 6 }, sess(12), { id: 'ski', dim: 'ski', v: 1, end: true }] },
+  core: { name: T('Tronc solide', 'Solid core'), marks: [load('goblet_squat', 0.14), carry(12), load('lat_pulldown', 0.65), sess(24), carry(16), { ...sess(36), end: true }] },
+  muscle: { name: T('Muscle', 'Muscle'), marks: [load('leg_press', 1.2), load('incline_db_bench_press', 0.25), load('lat_pulldown', 0.9), { id: 'lift12', dim: 'lift', v: 12 }, sess(60), load('leg_press', 1.6), { ...sess(100), end: true }] }
 };
+export const STAGES = Object.keys(STAGE);
+export const stageName = (id) => resolve(STAGE[id].name);
+const dayOf = (db) => db.day || dayKey();
 
-export const DESTS = Object.keys(DEST);
-export const destName = (id) => resolve(DEST[id].name);
-export const destShort = (id) => resolve(DEST[id].short);
-
+/** Les repères, dans l'ordre. Ceux du ski disparaissent si la sortie est annulée ou passée sans eux. */
 export function marksOf(db) {
-  const { gym = true, rower = 'gym' } = db.set || {};
-  return DEST[db.dest || 'mountain'].marks.filter((m) => !(m.gym && !gym) && !(m.rower && rower === 'none'));
+  // Poids de référence figé : prendre du muscle ne doit pas faire reculer les repères
+  const bw = db.base?.bw || db.bw || 75, trip = db.trip && !db.trip.done ? db.trip : null;
+  return STAGES.flatMap((stage) => STAGE[stage].marks.map((m) => ({ ...m, stage })))
+    .map((m) => { if (m.dim !== 'load') return m; const x = move(m.move); return { ...m, v: Math.min(x.max, Math.max(x.min, Math.round((bw * m.part) / x.inc) * x.inc)) }; })
+    .filter((m) => (m.dim === 'ski' ? trip || proof(db, m) : m.dim === 'slope' ? (trip && dayOf(db) <= trip.date) || proof(db, m) : true));
 }
 
+const each = (m) => (move(m.move).pair ? `2 × ${m.v} kg` : `${m.v} kg`);
 export function markName(m) {
   switch (m.dim) {
-    case 'walk': return m.v >= 180 ? L('Une demi-journée à pied', 'Half a day on foot') : L(`Marcher ${m.v} min d’une traite`, `Walk ${m.v} min in one go`);
-    case 'pack': return L(`Marcher 30 min avec ${m.v} kg`, `Walk 30 min with ${m.v} kg`);
-    case 'carry': return L(`Porter ${m.v} kg d’une main`, `Carry ${m.v} kg in one hand`);
-    case 'squat': return L(`Squat avec ${m.v} kg`, `Squat with ${m.v} kg`);
-    case 'hinge': return L(`Soulever ${m.v} kg par main`, `Lift ${m.v} kg in each hand`);
-    case 'steps': return L(`${m.v} montées sur banc par jambe`, `${m.v} bench step-ups per leg`);
+    case 'sess': return L(`${m.v} séances`, `${m.v} sessions`);
     case 'side': return L(`Gainage latéral ${m.v} s`, `Side plank ${m.v} s`);
-    case 'row': return L(`Ramer ${m.min + 2} min à ${m.v} W`, `Row ${m.min + 2} min at ${m.v} W`);
-    case 'breaks': return L(`${m.v} pauses debout en une semaine`, `${m.v} standing breaks in a week`);
-    case 'trip': return L('La grande journée en montagne', 'The full mountain day');
-    default: return L('Un long voyage sans se raidir', 'A long journey without stiffening up');
+    case 'slope': return L(`12 min de tapis à ${m.v} %`, `12 min of treadmill at ${m.v}%`);
+    case 'ski': return L('La sortie de ski de fond', 'The cross-country ski outing');
+    case 'carry': return L(`Porter ${m.v} kg d’une main`, `Carry ${m.v} kg in one hand`);
+    case 'lift': return L(`Soulever ${2 * m.v} kg du sol, le poids d’un enfant`, `Lift ${2 * m.v} kg off the floor, a child’s weight`);
+    default: return `${move(m.move).name}, ${each(m)}`;
+  }
+}
+/** Étiquette courte, pour la carte. */
+export function markShort(m) {
+  if (m.end) return stageName(m.stage);
+  switch (m.dim) {
+    case 'sess': return L(`${m.v} séances`, `${m.v} sessions`);
+    case 'side': return L(`Gainage ${m.v} s`, `Plank ${m.v} s`);
+    case 'slope': return L(`Pente ${m.v} %`, `${m.v}% slope`);
+    case 'carry': return L(`Porter ${m.v} kg`, `Carry ${m.v} kg`);
+    case 'lift': return L(`Soulever ${2 * m.v} kg`, `Lift ${2 * m.v} kg`);
+    default: return `${{ lat_pulldown: L('Tirage', 'Pulldown'), leg_press: L('Presse', 'Leg press'), goblet_squat: 'Squat', incline_db_bench_press: L('Développé', 'Press') }[m.move]} ${m.v} kg`;
   }
 }
 
 /** Mouvements à travailler pour ce repère. */
-export const movesFor = (m) => ({ carry: ['suitcase_carry'], squat: ['goblet_squat'], hinge: ['db_rdl', 'hip_thrust'], steps: ['step_up'], side: ['side_plank', 'side_plank_knees'] }[m.dim] || []);
-
-/** Étiquette courte, pour la carte. */
-export function markShort(m) {
-  switch (m.dim) {
-    case 'walk': return m.v >= 180 ? L('½ journée', 'Half day') : `${m.v} min`;
-    case 'pack': return L(`Sac ${m.v} kg`, `Pack ${m.v} kg`);
-    case 'carry': return L(`Porter ${m.v} kg`, `Carry ${m.v} kg`);
-    case 'squat': return `Squat ${m.v} kg`;
-    case 'hinge': return L(`Lever ${m.v} kg`, `Lift ${m.v} kg`);
-    case 'steps': return L(`${m.v} montées`, `${m.v} step-ups`);
-    case 'side': return L(`Gainage ${m.v} s`, `Plank ${m.v} s`);
-    case 'row': return `${m.min + 2} min, ${m.v} W`;
-    case 'breaks': return L(`${m.v} pauses`, `${m.v} breaks`);
-    default: return '';
-  }
-}
+export const movesFor = (m) => (m.move ? [m.move] : { carry: ['suitcase_carry'], lift: ['db_rdl'], side: ['side_plank', 'side_plank_knees'], slope: ['incline_walk'] }[m.dim] || []);
 
 /** Ce que cette séance vaut pour ce repère, dans son unité. Atteint quand la valeur est au moins m.v. */
-function worth(m, w, week) {
+function worth(m, w, rank) {
   const top = (ids, val, ok) => Math.max(0, ...(w.sets || []).filter((s) => ids.includes(s.id) && !(w.hurt || []).includes(s.id) && ok(s)).map(val));
   switch (m.dim) {
-    case 'walk': return isWalk(w) ? w.min : 0;
-    case 'pack': return isWalk(w) && w.min >= 30 ? w.kg || 0 : 0;
-    case 'trip': return isWalk(w) && (w.kg || 0) >= m.kg ? w.min : 0;
-    case 'carry': return top(['suitcase_carry'], (s) => s.w, (s) => s.r >= 30);
-    case 'squat': return top(['goblet_squat'], (s) => s.w, (s) => s.r >= 8);
-    case 'hinge': return top(['db_rdl'], (s) => s.w, (s) => s.r >= 8);
-    case 'steps': return (w.sets || []).filter((s) => s.id === 'step_up').reduce((a, s) => a + s.r, 0);
+    case 'sess': return w.kind === 'strength' ? rank(w) : 0;
     case 'side': return top(['side_plank', 'side_plank_knees'], (s) => s.r, () => true);
-    case 'row': return w.kind === 'row' && w.min >= m.min && w.full !== false ? w.watts || 0 : 0;
-    case 'breaks': return w.kind === 'break' ? week(w) : 0;
-    default: return 0;
+    case 'slope': return top(['incline_walk'], (s) => s.w, (s) => s.r >= 700);
+    case 'ski': return w.kind === 'ski' ? 1 : 0;
+    case 'carry': return top(['suitcase_carry'], (s) => s.w, (s) => s.r >= 30);
+    case 'lift': return top(['db_rdl'], (s) => s.w, (s) => s.r >= 8);
+    default: return top([m.move], (s) => s.w, (s) => s.r >= 8);
   }
 }
-const UNIT = { walk: 'min', trip: 'min', pack: 'kg', carry: 'kg', squat: 'kg', hinge: 'kg', side: 's', row: 'W' };
+const UNIT = { side: 's', slope: '%', carry: 'kg', lift: 'kg', load: 'kg' };
 
 /** Le dos a-t-il encaissé cette journée ? Faux seulement s'il a empêché de faire quelque chose juste après. */
 export const held = (db, day) => ![1, 2].some((n) => db.days[shift(day, n)]?.f === 2 && (n === 1 || db.days[shift(day, 1)] == null));
 
-const breakWeek = (db) => {
-  const all = db.log.filter((w) => w.kind === 'break').map((w) => dayKey(w.date));
-  return (w) => { const d = dayKey(w.date), from = shift(d, -6); return all.filter((k) => k >= from && k <= d).length; };
-};
+/** Le programme repart de zéro à `since` : les anciennes séances restent au carnet sans poser de pierre. */
+const mine = (db) => db.log.filter((w) => dayKey(w.date) >= (db.since || '')).sort((a, b) => (a.date < b.date ? -1 : 1));
+function ranker(log) {
+  const days = [...new Set(log.filter((w) => w.kind === 'strength').map((w) => dayKey(w.date)))]; // une séance par jour au plus
+  return (w) => days.indexOf(dayKey(w.date)) + 1;
+}
+/** La première séance qui prouve ce repère. Un compte de séances ne dépend pas du lendemain. */
+function proof(db, m, log = mine(db), rank = ranker(log)) {
+  return log.find((w) => worth(m, w, rank) >= m.v && (['sess', 'ski'].includes(m.dim) || held(db, dayKey(w.date))));
+}
 
-/** { idRepère: { day, w?, own? } } : prouvé par le carnet, ou déclaré à la main. */
+/** { idRepère: { day, own? } } : prouvé par le carnet, ou déclaré à la main. */
 export function stones(db) {
-  const out = {}, week = breakWeek(db), log = [...db.log].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const out = {}, log = mine(db), rank = ranker(log);
   for (const m of marksOf(db)) {
     if (db.own?.[m.id]) { out[m.id] = { day: db.own[m.id], own: true }; continue; }
-    const w = log.find((x) => worth(m, x, week) >= m.v && held(db, dayKey(x.date)));
-    if (w) out[m.id] = { day: dayKey(w.date), w };
+    const w = proof(db, m, log, rank);
+    if (w) out[m.id] = { day: dayKey(w.date) };
   }
   return out;
 }
 
 /** Meilleure valeur connue pour un repère, avec son texte. */
 export function bestOf(db, m) {
-  const week = breakWeek(db), v = Math.max(0, ...db.log.map((w) => worth(m, w, week)));
-  return { v, part: m.v ? Math.min(1, v / m.v) : 0, text: v ? `${Math.round(v)} ${UNIT[m.dim] || ''}`.trim() : '' };
+  const log = mine(db), rank = ranker(log), v = Math.max(0, ...log.map((w) => worth(m, w, rank)));
+  return { v, part: m.v ? Math.min(1, v / m.v) : 0, text: v && m.dim !== 'ski' ? `${m.move && move(m.move).pair ? '2 × ' : ''}${String(m.dim === 'lift' ? 2 * v : v).replace('.', L(',', '.'))} ${UNIT[m.dim] || ''}`.trim() : '' };
 }
 
 /** Repères dans l'ordre, avec ce qui est posé et le prochain à viser. */
 export function route(db) {
   const got = stones(db), marks = marksOf(db).map((m) => ({ ...m, name: markName(m), got: got[m.id] || null }));
-  const next = marks.find((m) => !m.got) || null;
-  return { marks, next, laid: marks.filter((m) => m.got).length, total: marks.length };
+  return { marks, next: marks.find((m) => !m.got) || null, laid: marks.filter((m) => m.got).length, total: marks.length };
+}
+
+/** Les repères de charge suivent le poids du corps tant qu'aucun n'est posé ; ensuite ils ne bougent plus. */
+export function anchorLoads(db) {
+  const got = stones(db);
+  if (!marksOf(db).some((m) => m.dim === 'load' && got[m.id])) db.base = { bw: db.bw };
 }

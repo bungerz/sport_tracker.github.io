@@ -1,20 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judge, walkDose, longWalk, strength, targetFor, history, rungOf, rowWatts, flareStep, pastFlares, today, mainOf, suspect, trialResult, newTrial, trialWeek, trialOver, care, fisher, walkDose as wd } from '../js/engine.js';
-import { route, stones, DESTS, marksOf, markName, movesFor } from '../js/route.js';
-import { TRACKS, MOVE_IDS, move, swapsFor, CARE, BREAKS } from '../js/moves.js';
+import { judge, targetFor, history, isOut, sideRung, session, short, stand, due, today, stageOf, skiPrep, nextSession, letterOf, flareStep, pastFlares, protein, weekStats } from '../js/engine.js';
+import { anchorLoads, route, stones, marksOf, markName, markShort, movesFor } from '../js/route.js';
+import { MOVE_IDS, move, insteadOf, SIDE, PARTS, KIND_IDS, kindName } from '../js/moves.js';
 import { clean, fromOld } from '../js/store.js';
 import { hasGuide, guide, figOf } from '../js/guides.js';
 import { frameAt, poseAt } from '../js/figures.js';
-import { render, dayKey, addDays, fromKey } from '../js/lib.js';
-
-const D = (n) => dayKey(addDays(new Date(2026, 2, 2, 12), n)); // D(0) = lundi 2 mars 2026
-const at = (n) => new Date(`${D(n)}T18:00:00`).toISOString();
-const DB = (o = {}) => ({ ...clean({ since: D(0) }), ...o });
-const days = (o) => Object.fromEntries(Object.entries(o).map(([k, f]) => [D(+k), { f }]));
-const sets = (id, n, w, r, feel = 'ok') => Array.from({ length: n }, () => ({ id, w, r, feel }));
-const lift = (n, s, x = {}) => ({ id: `s${n}`, date: at(n), kind: 'strength', min: 20, sets: s, ...x });
-const go = (n, kind, min, x = {}) => ({ id: `${kind}${n}`, date: at(n), kind, min, ...x });
+import { render } from '../js/lib.js';
+import { D, at, DB, days, sets, lift, go } from './life.mjs';
 
 test('judge: one bad day only pauses, a pattern eases, "a bit" is compared with your usual', () => {
   assert.equal(judge(DB(), D(9)).state, 'go');
@@ -26,49 +19,6 @@ test('judge: one bad day only pauses, a pattern eases, "a bit" is compared with 
   assert.equal(judge(DB({ days: days({ ...Object.fromEntries(Array.from({ length: 28 }, (_, i) => [i + 2, 1])), ...week }) }), D(36)).state, 'go');
 });
 
-test('walking grows week by week, pauses, and eases', () => {
-  const week = (w) => [0, 1, 3, 4].map((n) => go(w * 7 + n, 'walk', 15));
-  assert.equal(walkDose(DB(), D(0)), 15);
-  assert.equal(walkDose(DB({ log: week(0) }), D(7)), 18);
-  assert.equal(walkDose(DB({ log: week(0).slice(0, 2) }), D(7)), 15);
-  assert.equal(walkDose(DB({ log: week(0), days: days({ 5: 2 }) }), D(7)), 15);
-  assert.equal(walkDose(DB({ log: week(0), days: days({ 3: 2, 5: 2 }) }), D(7)), 12);
-});
-
-test('walking every day never triggers a forced rest', () => {
-  const log = [0, 1, 2, 3].map((n) => go(n, 'walk', 30));
-  assert.equal(mainOf(DB({ log }), D(4), 'gym').kind, 'strength');
-});
-
-test('long weekend walk heads for the next marker, with a pack when it is time', () => {
-  const log = [go(2, 'walk', 45), lift(1, [...sets('side_plank_knees', 1, 0, 30), ...sets('step_up', 2, 0, 10), ...sets('suitcase_carry', 1, 8, 30)])];
-  const db = DB({ log });
-  assert.equal(route(db).next.id, 'pack4');
-  assert.deepEqual(longWalk(db, D(5)), { min: 45, kg: 2 });
-  assert.equal(today(db, D(5)).items[0].long, true);
-  assert.equal(today(db, D(3)).items[0].long, false);
-});
-
-test('week: two strength sessions, one endurance, never strength two days running', () => {
-  const log = [];
-  const kinds = [];
-  for (let n = 0; n < 14; n++) {
-    const it = today(DB({ log }), D(n), { place: 'gym' }).items.find((x) => x.id === 'main');
-    kinds.push(it.type);
-    if (it.type !== 'care') log.push(go(n, it.type, 20, { sets: [] }));
-  }
-  for (const w of [kinds.slice(0, 7), kinds.slice(7)]) {
-    assert.equal(w.filter((k) => k === 'strength').length, 2, kinds.join());
-    assert.equal(w.filter((k) => k === 'row').length, 1, kinds.join());
-  }
-  kinds.forEach((k, i) => assert.ok(!(k === 'strength' && kinds[i + 1] === 'strength')));
-});
-
-test('a missed week does not pile up', () => {
-  const w = today(DB(), D(6)).items.find((x) => x.id === 'main');
-  assert.equal(w.type, 'strength');
-});
-
 test('loads: up when every set is done, held after a bad day, one notch down in an easy week', () => {
   const t = (d, s = sets('leg_press', 3, 60, 12), x = {}) => { const db = DB({ log: [lift(5, s, x)], days: days(d) }); return targetFor(db, history(db), 'leg_press', judge(db, D(8)).state, D(8)); };
   assert.deepEqual([t({}).w, t({}).change], [65, 'up']);
@@ -77,44 +27,98 @@ test('loads: up when every set is done, held after a bad day, one notch down in 
   assert.equal(t({ 6: 2, 7: 2 }, sets('leg_press', 3, 55, 10), { ease: true }).w, 55); // pas de double peine
   assert.equal(t({}, sets('leg_press', 3, 60, 12), { hurt: ['leg_press'] }).change, 'down');
   assert.equal(t({}, sets('leg_press', 3, 60, 12, 'hard')).change, 'down');
+  assert.deepEqual([t({}, sets('leg_press', 3, 60, 10, 'easy')).w, t({ 7: 2 }, sets('leg_press', 3, 60, 10, 'easy')).w], [65, 60]);
 });
 
-test('families climb after clean sessions and step down only when the move itself hurts twice', () => {
-  const T = TRACKS.home.side;
-  const s = (n, x) => lift(n, sets('side_plank_knees', 2, 0, 35), x);
-  assert.equal(rungOf(history(DB({ log: [s(1), s(3), s(5)] })), T), 1);
-  const h = (n) => lift(n, sets('side_plank', 1, 0, 15), { hurt: ['side_plank'] });
-  assert.equal(rungOf(history(DB({ log: [s(1), s(3), s(5), h(7)] })), T), 1);
-  assert.equal(rungOf(history(DB({ log: [s(1), s(3), s(5), h(7), h(9)] })), T), 0);
+test('muscle stage: hard sets count as good sets, only the reps decide', () => {
+  const next = (log, state = 'go', id = 'leg_press') => { const db = DB({ log }), t = targetFor(db, history(db), id, state, D(20), true); return [t.w, t.r, t.change]; };
+  const s = (n, w, r, feel = 'hard') => lift(n, sets('leg_press', 3, w, r, feel));
+  assert.deepEqual(next([s(10, 80, 10)]), [80, 11, 'reps']); // dur mais réussi : on continue
+  assert.deepEqual(next([s(10, 80, 12)]), [85, 10, 'up']);
+  assert.deepEqual(next([s(10, 80, 11)], 'hold'), [80, 11, 'hold']);
+  assert.deepEqual(next([s(10, 80, 9)]), [80, 10, 'hold']); // raté de peu : même charge
+  assert.deepEqual(next([s(7, 80, 9), s(10, 80, 9)]), [75, 10, 'down']);
+  assert.deepEqual(next([s(10, 80, 6)]), [75, 10, 'down']);
+  assert.deepEqual(next([s(5, 80, 11), s(7, 80, 11), s(10, 80, 11)]), [75, 12, 'down']);
+  assert.deepEqual(next([s(5, 80, 10), s(7, 80, 11), s(10, 80, 11)]), [80, 12, 'reps']);
+  assert.equal(next([s(10, 80, 12)], 'ease')[2], 'down');
+  assert.deepEqual(next([lift(10, sets('suitcase_carry', 2, 20, 30, 'hard'))], 'go', 'suitcase_carry'), [20, 35, 'reps']);
 });
 
-test('strength sessions fit the time, vary, and train the next markers', () => {
-  for (const place of ['gym', 'home']) for (const minutes of [10, 20, 35]) {
-    const p = strength(DB(), { day: D(1), minutes, place });
-    assert.ok(p.items.length >= 2 && p.min <= minutes + 2, `${place} ${minutes}: ${p.min}`);
-    assert.equal(new Set(p.items.map((i) => i.slot)).size, p.items.length);
-  }
-  const db = DB({ log: [go(0, 'walk', 45)], own: { side30: D(0), steps20: D(0) } });
-  assert.equal(route(db).next.id, 'carry8');
-  assert.ok(strength(db, { day: D(1), minutes: 20 }).items.some((i) => i.id === 'suitcase_carry'));
-  // Le goblet squat maîtrisé reste au programme tant que le repère de squat n'est pas posé
-  const gob = Array.from({ length: 7 }, (_, i) => lift(i * 3, sets('goblet_squat', 2, 6, 10)));
-  assert.equal(rungOf(history(DB({ log: gob })), TRACKS.gym.squat), 2);
-  const near = DB({ log: [go(0, 'walk', 45), ...gob], own: { side30: D(0), steps20: D(0), carry8: D(0), pack4: D(0) } });
-  assert.equal(route(near).next.id, 'squat10');
-  assert.ok(strength(near, { day: D(22) }).items.some((i) => i.id === 'goblet_squat'));
-  const eased = strength(DB(), { day: D(1), minutes: 35, state: 'ease' });
-  assert.ok(eased.items.every((i) => move(i.id).cost <= 1));
+test('treadmill: two more minutes up to twelve, then half a point of slope', () => {
+  const next = (w, r, feel) => { const db = DB({ log: [lift(1, sets('incline_walk', 1, w, r, feel))] }), t = targetFor(db, history(db), 'incline_walk', 'go', D(3)); return [t.w, t.r]; };
+  assert.deepEqual([next(4, 480, 'ok'), next(4, 720, 'ok'), next(6, 720, 'hard'), next(12, 720, 'ok')], [[4, 600], [4.5, 720], [5.5, 720], [12, 720]]);
 });
 
-test('rower: +5 W after two clean sessions, softer when eased or painful', () => {
-  const r = (n, watts, x = {}) => go(n, 'row', 18, { watts, ...x });
-  assert.equal(rowWatts(DB(), D(9)), 80);
-  assert.equal(rowWatts(DB({ log: [r(1, 80)] }), D(9)), 80);
-  assert.equal(rowWatts(DB({ log: [r(1, 80), r(4, 80)] }), D(9)), 85);
-  assert.equal(rowWatts(DB({ log: [r(1, 80), r(4, 80, { full: false })] }), D(9)), 80);
-  assert.equal(rowWatts(DB({ log: [r(1, 80), r(4, 80, { hurt: ['rower'] })] }), D(9)), 70);
-  assert.equal(rowWatts(DB({ log: [r(1, 100), r(4, 100)], days: days({ 7: 2, 8: 2 }) }), D(9)), 90);
+test('side plank: on the feet after three clean sessions, back to the knees only when it hurts twice', () => {
+  const s = (n) => lift(n, sets('side_plank_knees', 1, 0, 35)), h = (n) => lift(n, sets('side_plank', 1, 0, 15), { hurt: ['side_plank'] }), rung = (...log) => sideRung(history(DB({ log })));
+  assert.equal(rung(), SIDE[0]);
+  assert.equal(rung(s(1), s(3), s(5)), SIDE[1]);
+  assert.equal(rung(s(1), s(3), s(5), h(7)), SIDE[1]);
+  assert.equal(rung(s(1), s(3), s(5), h(7), h(9)), SIDE[0]);
+});
+
+test('a move that hurts twice in a row is replaced for six weeks, by the app itself', () => {
+  const once = DB({ log: [lift(1, [], { hurt: ['leg_press'], plan: 'B' })] }), twice = DB({ log: [lift(1, [], { hurt: ['leg_press'] }), lift(5, [], { hurt: ['leg_press'], plan: 'B' })] });
+  const ids = (db, n) => session(db, D(n)).items.map((i) => i.id);
+  assert.ok(ids(once, 7).includes('leg_press'));
+  assert.ok(!ids(twice, 9).includes('leg_press') && ids(twice, 9).includes('goblet_squat'));
+  assert.equal(isOut(history(twice), {}, 'leg_press', D(5 + 42)), false);
+  // Machine prise : un remplaçant déjà absent de la séance, ou rien
+  assert.equal(stand(DB(), D(0), 'leg_press', ['leg_press']).id, 'goblet_squat');
+  assert.equal(stand(DB(), D(0), 'seated_leg_curl', ['seated_leg_curl', 'hip_thrust']), null);
+});
+
+test('every session: back base first, four muscle moves, A and B alternate', () => {
+  const db = DB();
+  const a = session(db, D(0));
+  assert.equal(a.letter, 'A');
+  assert.deepEqual(a.items.slice(0, 4).map((i) => i.id), ['bird_dog', 'side_plank_knees', 'deadbug', 'glute_bridge']);
+  assert.equal(a.items.filter((i) => i.part === 'work').length, 4);
+  db.log.push(lift(0, [], { plan: 'A' }));
+  assert.equal(letterOf(db, D(2)), 'B');
+  assert.ok(session(db, D(2)).items.some((i) => i.id === 'goblet_squat'));
+  const s = short(db, D(2));
+  assert.equal(s.items.length, 8);
+  assert.ok(s.min >= 8 && s.min <= 12, `${s.min} min`);
+  assert.ok(s.items.every((i) => i.fixed && move(i.id).part === 'core'));
+});
+
+test('easy week: two sets, one round of finisher, nothing that loads the back', () => {
+  const p = session(DB({ days: days({ 1: 2, 2: 2 }) }), D(2));
+  assert.equal(p.state, 'ease');
+  assert.ok(p.items.every((i) => i.sets <= 2 && move(i.id).cost <= 1), JSON.stringify(p.items.map((i) => i.id)));
+});
+
+test('days: never two evenings in a row, a missed session slides, a new week starts clean', () => {
+  assert.deepEqual([0, 1, 2].map((n) => due(DB(), D(n))), ['session', 'session', 'session']); // lundi raté : mardi, puis mercredi
+  const db = DB({ log: [lift(1)] }); // faite mardi
+  assert.deepEqual([2, 3, 4].map((n) => due(db, D(n))), ['rest', 'session', 'session']);
+  assert.equal(due(DB({ log: [lift(4)] }), D(7)), 'session');
+  assert.equal(due(DB({ log: [lift(0), lift(2), lift(4)] }), D(6)), 'rest');
+  assert.equal(due(DB({ since: D(3) }), D(3)), 'rest'); // départ un jeudi : on n'exige pas lundi et mercredi
+  assert.equal(nextSession(DB({ since: D(3) }), D(3)), D(4));
+  assert.equal(today(DB({ log: [lift(0)] }), D(1)).early, false);
+  assert.equal(today(DB({ since: D(3) }), D(3)).early, true);
+});
+
+test('ten minutes at home close the evening, the full session slides', () => {
+  const db = DB({ log: [go(0, 'care', 10, { sets: [] })] });
+  assert.equal(today(db, D(0)).kind, 'done');
+  assert.equal(today(db, D(1)).kind, 'session');
+  assert.deepEqual([weekStats(db, D(1)).done, weekStats(db, D(1)).brief], [0, 1]);
+});
+
+test('ski: six weeks of preparation, a light last week, fresh legs, then the next stage', () => {
+  const db = DB({ trip: { date: D(33) } });
+  assert.equal(stageOf(DB({ trip: { date: D(60) } }), D(0)), 'core');
+  assert.equal(stageOf(db, D(0)), 'ski');
+  assert.deepEqual([skiPrep(db, D(25)).taper, skiPrep(db, D(26)).taper], [false, true]);
+  assert.deepEqual([31, 32, 33, 34].map((n) => due(db, D(n))), ['fresh', 'fresh', 'ski', 'after']);
+  assert.ok(session(db, D(28)).items.filter((i) => i.part === 'work').every((i) => i.sets === 1));
+  assert.ok(session(db, D(0)).items.some((i) => i.id === 'incline_walk'));
+  assert.equal(stageOf(db, D(34)), 'core');
+  assert.equal(stageOf({ ...db, trip: { date: D(33), done: true } }, D(10)), 'core');
 });
 
 test('flare: steps follow the answers, and the plan stays gentle', () => {
@@ -128,60 +132,59 @@ test('flare: steps follow the answers, and the plan stays gentle', () => {
   assert.equal(judge(DB({ flares: [{ from: D(0), to: D(4) }] }), D(6)).state, 'ease');
   assert.equal(judge(DB({ flares: [{ from: D(0), to: D(4) }] }), D(11)).state, 'go');
   const t = today(db({}), D(0));
-  assert.equal(t.items[0].rounds, 3);
-  assert.equal(t.items[1].name, 'relief');
+  assert.deepEqual([t.kind, t.walk.rounds, t.routine.type], ['flare', 3, 'care']);
+  assert.ok(t.routine.items.every((i) => i.fixed && move(i.id).cost === 0));
   assert.deepEqual(pastFlares(DB({ flares: [{ from: D(0), to: D(4) }], days: days({ 20: 2, 21: 2, 23: 2, 40: 2 }) })), [4, 4]);
 });
 
-test('stones: proven by the log, refused if the back paid for it, or declared', () => {
-  assert.ok(stones(DB({ log: [go(3, 'walk', 31)] })).walk30);
-  assert.ok(!stones(DB({ log: [go(3, 'walk', 31)], days: days({ 4: 2 }) })).walk30);
-  assert.ok(stones(DB({ log: [go(3, 'walk', 31)], days: days({ 4: 1 }) })).walk30);
-  assert.equal(stones(DB({ own: { walk60: D(1) } })).walk60.own, true);
-  assert.ok(stones(DB({ dest: 'desk', log: [0, 1, 2].map((n) => go(n, 'break', 1)) })).breaks3);
+test('stones: proven by the log, refused if the back paid for it, counted whatever the next day', () => {
+  const carry = [lift(3, sets('suitcase_carry', 2, 12, 30))];
+  assert.ok(stones(DB({ log: carry })).carry12);
+  assert.ok(!stones(DB({ log: carry, days: days({ 4: 2 }) })).carry12);
+  assert.ok(stones(DB({ log: carry, days: days({ 4: 1 }) })).carry12);
+  assert.ok(!stones(DB({ log: [lift(3, sets('suitcase_carry', 2, 12, 20))] })).carry12);
+  assert.equal(stones(DB({ own: { carry16: D(1) } })).carry16.own, true);
+  const three = [lift(0), lift(2), { ...lift(2), id: 'bis' }, lift(4)];
+  assert.ok(stones(DB({ log: three, days: days({ 5: 2 }) })).sess3);
+  assert.ok(!stones(DB({ log: three.slice(0, 3) })).sess3); // deux séances le même jour comptent une fois
+  assert.ok(!stones(DB({ log: [lift(-3), lift(-2), lift(-1)] })).sess3); // avant le programme : au carnet, pas au cairn
 });
 
-test('every destination has reachable, trainable, named markers', () => {
-  const all = new Set([...Object.values(TRACKS.gym), ...Object.values(TRACKS.home)].flatMap((t) => t.moves));
-  for (const dest of DESTS) {
-    const ms = marksOf(DB({ dest }));
-    assert.equal(new Set(ms.map((m) => m.id)).size, ms.length, dest);
-    for (const m of ms) { assert.ok(markName(m)); for (const id of movesFor(m)) assert.ok(all.has(id)); }
-    const home = marksOf(DB({ dest, set: { gym: false, rower: 'none' } }));
-    assert.ok(home.length >= 4 && home.every((m) => !m.gym && !m.rower), dest);
+test('markers: unique, named, trainable; the ski ones leave with the trip', () => {
+  const ids = (db) => marksOf(db).map((m) => m.id), trip = DB({ trip: { date: D(33) } });
+  for (const db of [DB(), trip]) {
+    assert.equal(new Set(ids(db)).size, ids(db).length);
+    for (const m of marksOf(db)) { assert.ok(markName(m) && markShort(m) && /^[a-z0-9_]+$/i.test(m.id), m.id); for (const id of movesFor(m)) assert.ok(MOVE_IDS.includes(id)); }
   }
+  assert.ok(ids(trip).includes('ski') && ids(trip).includes('slope6'));
+  assert.ok(!ids(DB()).includes('ski') && !ids({ ...trip, trip: { date: D(33), done: true } }).includes('ski'));
+  assert.equal(route(trip).next.id, 'sess3');
 });
 
-test('trials: random order, honest verdict', () => {
-  assert.deepEqual(newTrial('row', D(0), 0.1).order, [true, false, false, true]);
-  const t = newTrial('row', D(0), 0.1);
-  assert.equal(trialWeek(t, D(8)).on, false);
-  assert.equal(trialWeek(t, D(28)), null);
-  assert.equal(trialOver(t, D(28)), false);
-  assert.equal(trialOver(t, D(29)), true);
-  const rows = [1, 3, 5, 22, 24, 26].map((n) => go(n, 'row', 18));
-  const calm = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i, 0]));
-  assert.equal(trialResult(DB({ log: rows, days: days(calm) }), t).verdict, 'no');
-  assert.equal(trialResult(DB({ log: rows, days: days({ ...calm, 2: 1, 4: 2, 6: 1, 23: 1, 25: 2 }) }), t).verdict, 'yes');
-  assert.equal(trialResult(DB({ log: [], days: {} }), t).verdict, 'short');
-  assert.ok(Math.abs(fisher(3, 4, 1, 4) - 17 / 70) < 1e-9);
-  // Semaine « sans » : le plan ne propose pas l'activité testée
-  assert.notEqual(mainOf(DB({ trial: t, log: [lift(7, []), lift(9, [])] }), D(10), 'gym').kind, 'row');
+test('load markers follow body weight until one is laid', () => {
+  const v = (db) => marksOf(db).find((m) => m.move === 'lat_pulldown').v, db = DB({ bw: 90 });
+  anchorLoads(db);
+  assert.equal(v(db), 60);
+  db.log = [lift(0, sets('lat_pulldown', 3, 60, 10))];
+  db.bw = 100;
+  anchorLoads(db);
+  assert.equal(v(db), 60);
+  assert.equal(protein(db), 160);
 });
 
-test('every movement has a guide, texts in both languages, and a figure without broken numbers', () => {
+test('every movement has a guide, a part, texts in both languages, and a figure without broken numbers', () => {
   for (const id of MOVE_IDS) {
-    assert.ok(hasGuide(id), id);
+    assert.ok(hasGuide(id) && PARTS()[move(id).part], id);
     const g = guide(id);
     assert.ok(g.plain && g.setup && g.steps.length >= 2 && g.mistakes.length, id);
     for (const x of [0, 0.2, 0.3, 0.5, 0.75]) assert.ok(!/NaN|undefined|Infinity/.test(render(frameAt(id, x))), `${id} ${x}`);
+    for (const y of insteadOf(id)) assert.ok(MOVE_IDS.includes(y) && y !== id, `${id} > ${y}`);
   }
-  for (const [id] of [...CARE.floor, ...CARE.relief, ...BREAKS]) assert.ok(move(id));
-  for (const id of ['goblet_squat', 'lat_pulldown']) assert.ok(swapsFor(id, 'gym').length);
+  assert.ok(KIND_IDS.every((k) => kindName(k)));
 });
 
 test('figures survive a frame stamped just before they were attached', () => {
-  for (const id of ['walk', 'pack_walk', 'suitcase_carry', 'rower', 'deadbug']) for (const x of [-0.001, -0.4, 0.999, 1]) {
+  for (const id of ['walk', 'incline_walk', 'suitcase_carry', 'deadbug']) for (const x of [-0.001, -0.4, 0.999, 1]) {
     for (const p of Object.values(poseAt(figOf(id), x))) if (p) assert.ok(p.every(Number.isFinite), `${id} ${x}`);
   }
 });
@@ -194,19 +197,22 @@ test('old data is converted without losing sessions, loads or ratings', () => {
       { id: 'b', date: at(3), kind: 'row', type: 'CONCEPT2', durationMin: 20, watts: 95, cadence: 19, complete: true }, { date: 'nope' }, null
     ],
     lifts: { lat_pulldown: [{ date: at(2), weight: 40, reps: 10 }, { date: at(-9), weight: 35, reps: 10 }], leg_press: [{ date: at(2), weight: 60, reps: 12 }] },
-    back: { [D(1)]: 2, [D(2)]: 4, [D(3)]: 7 }, bodyweight: 80, settings: { restSec: 90, rower: 'home', skip: { db_rdl: true } }, known: { rower: 3 }
+    back: { [D(1)]: 2, [D(2)]: 4, [D(3)]: 7 }, bodyweight: 80, settings: { voice: false, skip: { db_rdl: true } }, known: { rower: 3, deadbug: 2 }
   });
   assert.equal(d.log.length, 4);
   assert.deepEqual([d.days[D(1)].f, d.days[D(2)].f, d.days[D(3)].f, d.days[D(3)].p], [0, 1, 2, 7]);
   const H = history(d);
   assert.deepEqual([H.leg_press.length, H.lat_pulldown.length], [1, 2]);
-  assert.deepEqual([d.set.rest, d.set.rower, d.bw, d.skip.db_rdl, d.known.rower], [90, 'home', 80, true, 3]);
-  assert.equal(rowWatts(d, D(5)), 95);
+  assert.deepEqual([d.set.voice, d.bw, d.skip.db_rdl, d.known], [false, 80, true, { deadbug: 2 }]);
+  const row = d.log.find((w) => w.kind === 'row');
+  assert.deepEqual([row.watts, row.spm, row.min], [95, 19, 20]); // le rameur sort du programme, pas du carnet
 });
 
 test('broken data never breaks the app', () => {
-  const d = clean({ log: [null, 3, { date: 'x' }, { date: at(1), kind: 'zzz', min: 'a', sets: [null, { r: 'b' }] }], days: { foo: 1, [D(1)]: { f: 9 }, [D(2)]: null }, dest: 'moon', set: { min: 3, rower: 4 }, trial: { kind: 'row' }, base: null });
+  const d = clean({ log: [null, 3, { date: 'x' }, { date: at(1), kind: 'zzz', min: 'a', plan: 'Z', sets: [null, { r: 'b' }] }], days: { foo: 1, [D(1)]: { f: 9 }, [D(2)]: null }, ready: true, train: [0, 0, 9], trip: { date: 'demain' }, set: { voice: 3 }, base: null });
   assert.equal(d.log.length, 1);
-  assert.deepEqual([d.dest, d.set.min, d.set.rower, d.trial, Object.keys(d.days).length], ['mountain', 20, 'gym', null, 0]);
+  assert.deepEqual([d.train, d.trip, d.set.voice, d.log[0].plan, Object.keys(d.days).length], [[0, 2, 4], null, true, undefined, 0]);
   for (let n = 0; n < 10; n++) today(d, D(n));
+  // Un carnet de la version à destinations repose les trois questions
+  assert.equal(clean({ ready: true, dest: 'mountain' }).ready, false);
 });

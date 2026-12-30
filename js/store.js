@@ -5,8 +5,7 @@
 // ============================================================
 
 import { dayKey, uid, clamp } from './lib.js';
-import { hasMove } from './moves.js';
-import { DESTS } from './route.js';
+import { hasMove, KIND_IDS } from './moves.js';
 
 const KEY = 'cairn_v1', RUN = 'cairn_run_v1';
 const read = (k, d) => { try { const r = localStorage.getItem(k); return r == null ? d : JSON.parse(r); } catch (e) { return d; } };
@@ -24,47 +23,39 @@ const pick = (v, list, d) => (list.includes(v) ? v : d);
 // Mise en forme sûre de tout ce qui entre
 // ------------------------------------------------------------
 
-const KINDS = ['strength', 'row', 'swim', 'bike', 'hike', 'walk', 'care', 'break', 'other'];
 const cleanSet = (s) => ({ id: String(s.id || ''), ...(s.name ? { name: String(s.name).slice(0, 80) } : {}), w: num(s.w, 0, 500), r: num(s.r, 0, 3600), ...(['easy', 'ok', 'hard'].includes(s.feel) ? { feel: s.feel } : {}) });
 function cleanEntry(w) {
   if (!w || typeof w !== 'object' || !w.date || Number.isNaN(+new Date(w.date))) return null;
-  const o = { id: w.id != null ? String(w.id) : uid('w'), date: new Date(w.date).toISOString(), kind: pick(w.kind, KINDS, 'other'), min: num(w.min, 0, 1440) };
+  const o = { id: w.id != null ? String(w.id) : uid('w'), date: new Date(w.date).toISOString(), kind: pick(w.kind, KIND_IDS, 'other'), min: num(w.min, 0, 1440) };
   if (w.sets) o.sets = arr(w.sets).filter((s) => s && typeof s === 'object').map(cleanSet);
   if (arr(w.hurt).length) o.hurt = arr(w.hurt).filter((x) => typeof x === 'string');
   for (const k of ['watts', 'spm', 'kg', 'km']) if (num(w[k], 0, 2000)) o[k] = num(w[k], 0, 2000);
   if (['easy', 'ok', 'hard'].includes(w.feel)) o.feel = w.feel;
   if (w.full === false) o.full = false;
   if (w.ease) o.ease = true;
-  if (w.place === 'home') o.place = 'home';
+  if (w.plan === 'A' || w.plan === 'B') o.plan = w.plan;
   for (const k of ['title', 'note']) if (typeof w[k] === 'string' && w[k]) o[k] = w[k].slice(0, 2000);
   return o;
 }
 const cleanDays = (d) => Object.fromEntries(Object.entries(obj(d)).filter(([k, v]) => isDay(k) && [0, 1, 2].includes(v?.f)).map(([k, v]) => [k, { f: v.f, ...(Number.isFinite(v.p) ? { p: num(v.p, 0, 10) } : {}) }]));
-const SET = { gym: true, home: true, rower: 'gym', place: 'gym', min: 20, rest: 60, voice: true, count: true, sound: true, haptics: true, desk: true };
-function cleanSettings(s) {
-  const o = { ...SET };
-  for (const k in SET) if (typeof s?.[k] === typeof SET[k]) o[k] = s[k];
-  o.rower = pick(o.rower, ['gym', 'home', 'both', 'none'], 'gym');
-  o.place = pick(o.place, ['gym', 'home'], 'gym');
-  o.min = pick(o.min, [10, 20, 35], 20);
-  o.rest = pick(o.rest, [45, 60, 90], 60);
-  if (!o.gym) o.place = 'home';
-  return o;
-}
+const SET = { voice: true, count: true, sound: true, haptics: true };
+const cleanSettings = (s) => Object.fromEntries(Object.keys(SET).map((k) => [k, typeof s?.[k] === 'boolean' ? s[k] : SET[k]]));
+const TRAIN = [0, 2, 4]; // lundi, mercredi, vendredi
+/** Trois soirs différents, 0 = lundi. */
+const cleanTrain = (t) => { const d = [...new Set(arr(t).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort(); return d.length === 3 ? d : [...TRAIN]; };
 const flagMap = (v) => Object.fromEntries(Object.entries(obj(v)).filter(([k, x]) => hasMove(k) && x).map(([k, x]) => [k, x]));
 const dayMap = (v) => Object.fromEntries(Object.entries(obj(v)).filter(([, x]) => isDay(x)));
 
 export function clean(d) {
-  const t = d.trial;
+  const bw = num(d.bw, 35, 250, 75);
   return {
-    v: 1, since: isDay(d.since) ? d.since : dayKey(), ready: !!d.ready,
-    dest: pick(d.dest, DESTS, 'mountain'), base: { walk: num(d.base?.walk, 5, 60, 15) }, bw: num(d.bw, 35, 250, 75),
+    // Un carnet d'avant le programme unique n'a pas de soirs : on repose les trois questions
+    v: 2, since: isDay(d.since) ? d.since : dayKey(), ready: !!d.ready && Array.isArray(d.train),
+    bw, base: { bw: num(d.base?.bw, 35, 250, bw) }, train: cleanTrain(d.train), trip: isDay(d.trip?.date) ? { date: d.trip.date, ...(d.trip.done ? { done: true } : {}) } : null,
     log: arr(d.log).map(cleanEntry).filter(Boolean), days: cleanDays(d.days), own: dayMap(d.own),
     flare: isDay(d.flare?.since) ? { since: d.flare.since } : null,
     flares: arr(d.flares).filter((x) => isDay(x?.from) && isDay(x?.to)).map(({ from, to }) => ({ from, to })),
     stop: isDay(d.stop?.since) ? { since: d.stop.since } : null,
-    trial: t && KINDS.includes(t.kind) && isDay(t.start) && arr(t.order).length === 4 ? { kind: t.kind, start: t.start, order: t.order.map(Boolean) } : null,
-    trials: arr(d.trials).filter((x) => KINDS.includes(x?.kind) && isDay(x.end)).map((x) => ({ kind: x.kind, end: x.end, r: { verdict: pick(x.r?.verdict, ['yes', 'no', 'short'], 'short'), ...Object.fromEntries(['b1', 'n1', 'b2', 'n2'].map((k) => [k, num(x.r?.[k], 0, 99)])) }, ...(x.no ? { no: true } : {}) })), avoid: dayMap(d.avoid),
     skip: flagMap(d.skip), known: flagMap(d.known), seen: obj(d.seen), set: cleanSettings(d.set), old: d.old && typeof d.old === 'object' ? d.old : undefined
   };
 }
@@ -80,7 +71,7 @@ const OLD_TYPE = { WORK_GYM: 'strength', CONCEPT2: 'row', CORE_SHIELD: 'care', S
 export function fromOld({ workouts, lifts, back, flag, bodyweight, weightLog, settings, known }) {
   const log = arr(workouts).filter((w) => w && w.date && !Number.isNaN(+new Date(w.date))).map((w) => cleanEntry({
     id: w.id, date: w.date, kind: OLD_KIND[w.kind] || OLD_TYPE[w.type] || 'other', min: w.durationMin, watts: w.watts, spm: w.cadence, feel: w.feel, full: w.complete,
-    hurt: w.hurt, ease: w.eased, place: w.place, title: w.title, note: w.notes, km: w.distUnit === 'km' ? w.distance : w.distanceM ? w.distanceM / 1000 : 0,
+    hurt: w.hurt, ease: w.eased, title: w.title, note: w.notes, km: w.distUnit === 'km' ? w.distance : w.distanceM ? w.distanceM / 1000 : 0,
     ...(w.sets ? { sets: arr(w.sets).map((s) => ({ id: s?.alt ? '' : s?.exerciseId, name: s?.alt || !hasMove(s?.exerciseId) ? s?.name || s?.exerciseId : '', w: s?.weight, r: s?.reps, feel: s?.feel })) } : {})
   }));
   // Charges notées avant que les séances ne contiennent leurs séries
@@ -100,11 +91,9 @@ export function fromOld({ workouts, lifts, back, flag, bodyweight, weightLog, se
   const days = {};
   for (const [k, p] of Object.entries(obj(back))) if (isDay(k) && Number.isFinite(p)) days[k] = { f: p >= 6 ? 2 : p >= 4 ? 1 : 0, p: clamp(p, 0, 10) };
   const s = obj(settings), all = [...log.map((w) => dayKey(w.date)), ...Object.keys(days)].sort();
-  const walks = log.filter((w) => w.kind === 'walk' || w.kind === 'hike').map((w) => w.min);
   return clean({
-    log, days, since: all[0], base: { walk: walks.length ? clamp(Math.min(...walks), 10, 30) : 15 }, bw: bodyweight, stop: flag, skip: s.skip, known,
-    set: { rower: s.rower, place: s.place, rest: s.restSec, min: s.minutes, sound: s.sound, haptics: s.haptics, voice: s.voice },
-    old: { weightLog: arr(weightLog) }
+    log, days, since: all[0], bw: bodyweight, stop: flag, skip: s.skip, known,
+    set: { sound: s.sound, haptics: s.haptics, voice: s.voice }, old: { weightLog: arr(weightLog) }
   });
 }
 
@@ -118,8 +107,8 @@ function boot() {
   return d;
 }
 
-export const S = Object.assign(boot(), { run: read(RUN, null), day: dayKey(), tab: 'today', sheet: null, force: null, swaps: {}, setup: null, open: null, after: false });
-const UI = ['run', 'day', 'tab', 'sheet', 'force', 'swaps', 'setup', 'open', 'after'];
+export const S = Object.assign(boot(), { run: read(RUN, null), day: dayKey(), tab: 'today', sheet: null, setup: null, after: false });
+const UI = ['run', 'day', 'tab', 'sheet', 'setup', 'after'];
 export const data = () => Object.fromEntries(Object.entries(S).filter(([k]) => !UI.includes(k)));
 
 export function persist() {
@@ -144,9 +133,9 @@ export const exportData = () => ({ app: 'cairn', exportedAt: new Date().toISOStr
 export function importData(d) {
   let next;
   if (d?.app === 'cairn' && Array.isArray(d.log)) next = clean(d);
-  else if (Array.isArray(d) || Array.isArray(d?.workouts)) next = { ...fromOld(Array.isArray(d) ? { workouts: d } : d), dest: S.dest, ready: S.ready, since: dayKey() };
+  else if (Array.isArray(d) || Array.isArray(d?.workouts)) next = { ...fromOld(Array.isArray(d) ? { workouts: d } : d), ready: S.ready, train: S.train, trip: S.trip, since: dayKey() };
   else throw new Error('Unknown format');
-  Object.assign(S, next, { run: null, sheet: null, force: null, swaps: {} });
+  Object.assign(S, next, { run: null, sheet: null });
   return S.log.length;
 }
-export function resetAll() { Object.assign(S, clean({}), { run: null, sheet: null, force: null, swaps: {}, setup: null, tab: 'today' }); }
+export function resetAll() { Object.assign(S, clean({}), { run: null, sheet: null, setup: null, tab: 'today' }); }

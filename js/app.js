@@ -3,13 +3,13 @@
 // ============================================================
 
 import { S, commit, persist, setRenderer, addEntry, removeEntry, exportData, importData, resetAll } from './store.js';
-import { render, feedback, toast, dayKey, fromKey, addDays, clamp } from './lib.js';
+import { render, feedback, toast, dayKey, fromKey, clamp } from './lib.js';
 import { L, setLang, onLangChange } from './i18n.js';
-import { todayView, routeView, movesView, setupView, sheetView, tabs, plan } from './views.js';
-import { startMoves, startRow, startWalk, startBreak, sessionView, runAction, revive, tick, beat } from './session.js';
+import { todayView, routeView, movesView, setupView, sheetView, tabs } from './views.js';
+import { startSession, startShort, startWalk, sessionView, runAction, revive, tick, beat } from './session.js';
 import { mountFigures } from './figures.js';
-import { stones, marksOf } from './route.js';
-import { newTrial, trialResult, trialWeek } from './engine.js';
+import { stones, marksOf, anchorLoads } from './route.js';
+import { today, session } from './engine.js';
 import { kindName, LOGGABLE } from './moves.js';
 import { buildIcs } from './calendar.js';
 
@@ -19,7 +19,7 @@ let was = { sheet: '', view: '' };
 // ---------- Rendu ----------
 function draw() {
   Object.assign(feedback.settings, { sound: S.set.sound, haptics: S.set.haptics, voice: S.set.voice });
-  if (!S.ready && !S.setup) S.setup = { step: 0, dest: S.dest, walk: S.base.walk, gym: S.set.gym, home: S.set.home, rower: S.set.rower, bw: S.bw };
+  if (!S.ready && !S.setup) S.setup = { step: 0, bw: S.bw, trip: S.trip?.date || null, train: [...S.train] };
   if (S.ready && !S.run) celebrate();
   const sheet = S.sheet ? `${S.sheet.type}|${S.sheet.id || ''}` : '', view = S.run ? `run|${S.run.phase}|${S.run.i ?? ''}` : S.setup ? `setup|${S.setup.step}` : S.tab;
   const top = sheet && sheet === was.sheet ? root.querySelector('.sheet-body')?.scrollTop : 0;
@@ -70,7 +70,7 @@ function syncTicker() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return persist();
   const changed = S.day !== dayKey();
-  if (changed) Object.assign(S, { day: dayKey(), force: null, swaps: {}, open: null, after: false });
+  if (changed) Object.assign(S, { day: dayKey(), after: false });
   if (changed || S.run) { tick(); draw(); }
 });
 
@@ -84,16 +84,14 @@ const save = (blob, name) => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
-const setPlace = (o, v) => { o.gym = v !== 'home'; o.home = v !== 'gym'; };
 const setAnswer = (day, f) => { S.days[day] = { f }; };
 function startFlare() {
   setAnswer(S.day, 2);
-  Object.assign(S, { flare: { since: S.day }, trial: null, force: null, open: null });
+  S.flare = { since: S.day };
 }
 
 const actions = {
   tab(v) { if (S.tab === v) window.scrollTo({ top: 0, behavior: 'smooth' }); S.tab = v; commit(); },
-  open(v) { S.open = v; feedback.tap(); commit(); },
   answer(v) { setAnswer(S.day, Number(v)); S.after = v === '2' && !S.flare && !S.stop; S.sheet = null; feedback.tap(); commit(); },
   dayF(v) { const [k, f] = v.split('|'); if (S.days[k]?.f === Number(f)) delete S.days[k]; else setAnswer(k, Number(f)); feedback.tap(); commit(); },
   after(v) {
@@ -110,28 +108,14 @@ const actions = {
     commit();
     toast(L('On repart doucement.', 'Back on the trail, gently.'), 'ok');
   },
-  trialStart(v) { Object.assign(S, { trial: newTrial(v, S.day), sheet: null, tab: 'today' }); commit(); toast(L(`Essai lancé : ${kindName(v).toLowerCase()}, semaine 1 ${trialWeek(S.trial, S.day).on ? 'avec' : 'sans'}.`, `Trial started: ${kindName(v).toLowerCase()}, week 1 ${trialWeek(S.trial, S.day).on ? 'with' : 'without'}.`), 'ok'); },
-  trialNo(v) { S.trials.unshift({ kind: v, end: S.day, r: { verdict: 'short', b1: 0, n1: 0, b2: 0, n2: 0 }, no: true }); commit(); },
-  trialStop() { if (!confirm(L('Abandonner cet essai ?', 'Drop this trial?'))) return; Object.assign(S, { trial: null, sheet: null }); commit(); },
-  trialEnd(v) {
-    const { kind } = S.trial;
-    S.trials.unshift({ kind, end: S.day, r: trialResult(S, S.trial) });
-    if (v === 'drop') S.avoid[kind] = dayKey(addDays(fromKey(S.day), 42));
-    S.trial = null;
-    commit();
-  },
 
-  min(v) { S.set.min = Number(v); feedback.tap(); commit(); },
-  place(v) { S.set.place = v; S.swaps = {}; feedback.tap(); commit(); },
-  force(v) { Object.assign(S, { force: v, swaps: {}, sheet: null, open: 'main', tab: 'today' }); if (v === 'row' && S.set.rower !== 'both') S.set.place = S.set.rower; commit(); },
-  start() { const m = plan().items.find((i) => i.id === 'main'); if (m.type === 'row') startRow(m); else startMoves(m, S.set.place); commit(); },
-  walk(v) { const [m, w] = v.split('|').map(Number); startWalk(m, w); commit(); },
-  break(v) { startBreak(Number(v)); commit(); },
+  start(v) { if (v === 'short') startShort(); else if (v === 'flare') startShort(today(S, S.day).routine); else startSession(); commit(); },
+  walk(v) { startWalk(Number(v)); commit(); },
+  tripEnd() { S.trip.done = true; commit(); },
 
   sheet(v) {
-    const [type, id, ctx, from] = v.split('|');
-    const back = S.sheet && ['mark', 'settings'].includes(S.sheet.type) ? S.sheet : null;
-    S.sheet = { type, id, ctx, from, back, ...(type === 'calendar' ? { breaks: ['10:30', '14:30', '16:30'], train: [1, 4], at: '18:30', long: 5 } : {}) };
+    const [type, id, ctx] = v.split('|'), back = S.sheet && ['mark', 'settings'].includes(S.sheet.type) ? S.sheet : null;
+    S.sheet = { type, id, ctx, back, ...(type === 'calendar' ? { at: '18:30' } : {}) };
     feedback.tap();
     commit();
   },
@@ -139,46 +123,43 @@ const actions = {
   close() { S.sheet = S.sheet?.back || null; commit(); },
   older() { S.sheet.n = (S.sheet.n || 40) + 60; commit(); },
   own(v) { if (S.own[v]) delete S.own[v]; else { S.own[v] = S.day; S.sheet = null; } commit(); },
-  dest(v) { S.dest = v; hush(); S.sheet = null; commit(); window.scrollTo(0, 0); },
-  swap(v) { const [a, b] = v.split('|'); if (a === b) delete S.swaps[a]; else S.swaps[a] = b; S.sheet = null; commit(); },
-  skipMove(v) { if (S.skip[v]) delete S.skip[v]; else { S.skip[v] = true; toast(L('Mis de côté.', 'Set aside.')); } S.swaps = {}; S.sheet = null; commit(); },
+  bw(v) { const o = S.setup || S; o.bw = clamp(o.bw + Number(v), 35, 250); if (!S.setup) anchorLoads(S); feedback.tap(); commit(); },
+  train(v) { // trois soirs : un quatrième remplace le plus ancien choisi
+    const n = Number(v), o = S.setup || S.sheet, list = o.train || [...S.train];
+    o.train = list.includes(n) ? list.filter((x) => x !== n) : [...list, n].slice(-3);
+    if (!S.setup && o.train.length === 3) S.train = [...o.train].sort();
+    feedback.tap();
+    commit();
+  },
+  skipMove(v) { if (S.skip[v]) delete S.skip[v]; else { S.skip[v] = true; toast(L('Mis de côté.', 'Set aside.')); } S.sheet = null; commit(); },
 
-  log(v) { const [kind, min, w, day] = v.split('|'); S.sheet = { type: 'log', kind, min: Number(min), kg: Number(w), day: day || S.day }; commit(); },
+  log(v) { const [kind, min, day] = v.split('|'); S.sheet = { type: 'log', kind, min: Number(min), day: day || S.day }; commit(); },
   logKind(v) { S.sheet.kind = v; S.sheet.min = LOGGABLE.find(([k]) => k === v)[1]; commit(); },
-  logSet(v) { const [k, d] = v.split('|'), s = S.sheet; s[k] = clamp((s[k] ?? (k === 'watts' ? 80 : 0)) + Number(d), k === 'min' ? 5 : 0, k === 'min' ? 900 : k === 'kg' ? 40 : 600); feedback.tap(); commit(); },
+  logSet(v) { S.sheet.min = clamp(S.sheet.min + Number(v.split('|')[1]), 5, 900); feedback.tap(); commit(); },
   logDay(v) { S.sheet.day = v; commit(); },
   logSave() {
-    const s = S.sheet;
-    addEntry({ kind: s.kind, min: s.min, ...(['walk', 'hike'].includes(s.kind) && s.kg ? { kg: s.kg } : {}), ...(s.kind === 'row' ? { watts: s.watts || 80 } : {}) }, s.day === S.day ? new Date() : fromKey(s.day));
-    Object.assign(S, { sheet: null, force: null });
-    toast(L(`${kindName(s.kind)} : noté.`, `${kindName(s.kind)}: logged.`), 'ok');
+    const { kind, min, day } = S.sheet;
+    addEntry({ kind, min }, day === S.day ? new Date() : fromKey(day));
+    S.sheet = null;
+    toast(L(`${kindName(kind)} : noté.`, `${kindName(kind)}: logged.`), 'ok');
     commit();
   },
   del(v) { if (!confirm(L('Supprimer cette activité ?', 'Delete this activity?'))) return; removeEntry(v); commit(); },
 
-  calDay(v) { const n = Number(v), t = S.sheet.train; S.sheet.train = t.includes(n) ? t.filter((x) => x !== n) : [...t, n]; commit(); },
-  calLong(v) { S.sheet.long = v === '' ? null : Number(v); commit(); },
-  calSave() { const { breaks, train, at, long } = S.sheet; save(new Blob([buildIcs({ breaks: breaks.filter(Boolean), train, at: at || '18:30', long, url: location.href.split(/[?#]/)[0] })], { type: 'text/calendar' }), 'cairn.ics'); toast(L('Ouvre le fichier pour l’ajouter à ton calendrier.', 'Open the file to add it to your calendar.'), 'ok'); },
+  calSave() { save(new Blob([buildIcs({ train: S.train, at: S.sheet.at || '18:30', min: session(S, S.day).min, url: location.href.split(/[?#]/)[0] })], { type: 'text/calendar' }), 'cairn.ics'); toast(L('Ouvre le fichier pour l’ajouter à ton calendrier.', 'Open the file to add it to your calendar.'), 'ok'); },
 
   lang(v) { setLang(v); },
-  where(v) { setPlace(S.set, v); if (v !== 'both') S.set.place = v; S.swaps = {}; commit(); },
-  rower(v) { S.set.rower = v; commit(); },
-  rest(v) { S.set.rest = Number(v); commit(); },
   toggle(k) { S.set[k] = !S.set[k]; commit(); if (S.set[k] && k === 'sound') feedback.tone(660, 0.2); if (S.set[k] && k === 'voice') feedback.say(L('Voix activée.', 'Voice on.')); },
   export() { save(new Blob([JSON.stringify(exportData(), null, 2)], { type: 'application/json' }), `cairn-${dayKey()}.json`); },
   wipe() { if (!confirm(L('Effacer toutes tes séances et tes pierres ? Exporte d’abord une sauvegarde.', 'Erase all your sessions and stones? Export a backup first.'))) return; resetAll(); commit(); },
 
   setup(v) {
-    const [k, x] = v.split('|'), u = S.setup;
-    if (k === 'step') u.step = Number(x);
-    else if (k === 'place') setPlace(u, x);
-    else if (k === 'bw') u.bw = clamp(u.bw + Number(x), 35, 250);
-    else if (k === 'end') {
-      Object.assign(S, { ready: true, dest: u.dest, base: { walk: u.walk }, bw: u.bw, since: S.day, setup: null, tab: 'today' });
-      Object.assign(S.set, { gym: u.gym, home: u.home, rower: u.rower, place: u.gym ? (u.home ? S.set.place : 'gym') : 'home' });
+    const u = S.setup;
+    if (v === 'end') {
+      Object.assign(S, { ready: true, bw: u.bw, base: { bw: u.bw }, train: [...u.train].sort(), trip: u.trip ? { date: u.trip } : null, since: S.day, setup: null, tab: 'today' });
       hush();
       feedback.success();
-    } else u[k] = k === 'walk' ? Number(x) : x;
+    } else u.step = Number(v);
     commit();
   }
 };
@@ -201,9 +182,10 @@ root.addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sheet) actions.close(); });
 
 root.addEventListener('change', async (e) => {
-  const { input, k } = e.target.dataset;
+  const { input } = e.target.dataset;
   if (input === 'logday') { if (e.target.value && e.target.value <= S.day) actions.logDay(e.target.value); return; }
-  if (input === 'cal') { const [a, i] = k.split('|'); if (i == null) S.sheet[a] = e.target.value; else S.sheet[a][i] = e.target.value; return; }
+  if (input === 'trip') { const v = e.target.value; if (v && v < S.day) return; if (S.setup) S.setup.trip = v || null; else S.trip = v ? { date: v } : null; commit(); return; }
+  if (input === 'at') { S.sheet.at = e.target.value; return; }
   if (input !== 'import') return;
   const file = e.target.files?.[0];
   if (!file) return;

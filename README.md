@@ -1,19 +1,33 @@
 # Cairn
 
-Une application de sport pour les dos fragiles. Tu choisis quelque chose de concret à refaire (une journée en montagne avec un sac, porter sans y penser, ramer fort, voyager sans te raidir). Cairn découpe la route en repères. Chaque repère prouvé par ton carnet devient une pierre.
+Une application de sport pour les dos fragiles, avec un seul programme : trois soirs par semaine, environ 35 minutes, en salle. Elle décide des exercices, des charges et des étapes. Chaque progrès prouvé par le carnet devient une pierre.
 
 Français et anglais, hors ligne, sans compte ni serveur : les données restent sur le téléphone.
 
-## Comment ça marche
+## Le programme
 
-- **Une question par jour** : « ton dos t'a empêché de faire quelque chose ? » (non, un peu, oui). Pas de note de douleur.
-- **Une étape par jour** : une marche, un gros morceau (renfo, endurance ou routine au sol), des pauses debout. La semaine vise cinq marches, deux renfos et une sortie d'endurance ; un jour raté glisse.
-- **Un juge calme** : un mauvais jour suspend les hausses. Seul un motif répété (deux jours freinés sur sept) allège la suite.
-- **Des essais plutôt que des soupçons** : quatre semaines, deux avec et deux sans, dans un ordre tiré au sort, puis un test statistique.
-- **Un plan de crise** en trois paliers, franchis selon les réponses et non selon le calendrier.
-- **Des séances mains libres** : la voix annonce, compte, lance le repos et enchaîne.
+Chaque séance a la même forme :
+
+1. **Le socle dos**, cinq minutes, toujours : bird-dog, gainage latéral, dead bug, pont fessier. Il reste même quand la douleur est partie.
+2. **Quatre exercices de muscle**, en alternant deux séances A et B.
+3. **Une fin** qui dépend de l'étape.
+
+| Étape | Jusqu'à | Muscle | Fin de séance |
+|---|---|---|---|
+| Prêt pour le ski (facultative) | la sortie, préparée sur six semaines | 2 séries faciles | tapis en pente, équilibre |
+| Tronc solide | 36 séances | 3 séries, 2 ou 3 répétitions en réserve | porter une charge d'une main |
+| Muscle | sans fin | 3 séries dures et propres | porter, ou bras |
+
+## Ce que l'application décide seule
+
+- **Une question par jour** : « ton dos t'a empêché de faire quelque chose ? » (non, un peu, oui). Un mauvais jour suspend les hausses, deux en une semaine allègent la suite.
+- **Une séance ratée glisse** au lendemain, sans jamais deux soirs de suite et sans rien à rattraper.
+- **Pas le temps** : dix minutes de socle à la maison.
+- **Un exercice qui fait mal deux fois** est remplacé pendant six semaines.
+- **Avant le ski** : une dernière semaine légère, puis deux jours de repos.
+- **Une crise** : un plan en trois paliers, franchis selon les réponses et non selon le calendrier.
+- **Mains libres** : la voix annonce, compte, lance le repos et enchaîne.
 - **Rappels** par fichier `.ics`, puisqu'un site statique ne peut pas envoyer de notifications.
-- **Rameur Concept2** : watts et cadence en direct par Bluetooth (PM5, Chrome ou Edge). Facultatif, et testé seulement avec un moniteur simulé.
 
 Cairn n'est pas un avis médical. Difficulté à uriner, entrejambe engourdi ou perte de force soudaine dans une jambe : appeler le 15 ou le 112.
 
@@ -23,15 +37,15 @@ Modules JavaScript natifs, sans dépendance ni compilation.
 
 | Fichier | Rôle |
 |---|---|
-| `js/engine.js` | Le moteur, en fonctions pures : juge, doses, séances, crise, essais |
-| `js/route.js` | Destinations, repères, pierres |
+| `js/engine.js` | Le moteur, en fonctions pures : juge, étapes, séances, charges, crise |
+| `js/route.js` | Les trois étapes, les repères, les pierres |
 | `js/map.js` | La carte : relief calculé, courbes de niveau, sentier |
-| `js/moves.js`, `js/guides.js` | Mouvements, familles, fiches et poses |
+| `js/moves.js`, `js/guides.js` | Mouvements, remplaçants, fiches et poses |
 | `js/figures.js` | Figures vectorielles animées |
 | `js/session.js` | Séance plein écran et voix |
 | `js/views.js`, `js/app.js` | Écrans, actions, rendu |
 | `js/store.js` | Stockage (`cairn_v1`), import de l'ancienne version |
-| `js/erg.js`, `js/calendar.js` | PM5 et fichier calendrier |
+| `js/calendar.js` | Fichier calendrier |
 
 Les données de la version précédente (`health_os_*`) sont copiées au premier lancement et ne sont pas modifiées.
 
@@ -39,12 +53,12 @@ Les données de la version précédente (`health_os_*`) sont copiées au premier
 
 ```sh
 python3 -m http.server     # puis http://localhost:8000
-npm test                   # moteur, simulation du hasard, trames PM5, calendrier
+npm test                   # moteur, programme simulé jour par jour, calendrier
 npm run e2e                # parcours complets, Playwright requis
 ```
 
-`test/noise.test.mjs` simule un dos sur lequel l'entraînement n'a aucun effet, avec des variations quotidiennes réalistes. Il vérifie que le hasard ne freine presque jamais le plan et n'accuse presque jamais une activité.
+`test/plan.test.mjs` suit le programme jour après jour, puis le malmène : semaines ratées, une séance par semaine, dos souvent gêné, crise la semaine du ski, sortie déplacée ou annulée.
 
-`test/reach.test.mjs` suit le plan jour après jour et vérifie que chaque destination est atteignable.
+`test/noise.test.mjs` simule un dos sur lequel l'entraînement n'a aucun effet, avec des variations quotidiennes réalistes. Il vérifie que le hasard ne freine presque jamais le programme.
 
 Polices : Barlow et Barlow Condensed, licence OFL (`fonts/OFL.txt`).

@@ -72,33 +72,6 @@ const G = {
     ]
   },
 
-  bulgarian_split_squat: {
-    plain: T('Un pied derrière sur un banc, plie la jambe avant.', 'Back foot on a bench, bend your front leg.'),
-    kit: T('Un banc plat à hauteur de genou. Deux haltères légers, ou rien au début.', 'A flat, knee-high bench. Two light dumbbells, or no weight at first.'),
-    muscles: T('Fessiers, quadriceps (jambe avant)', 'Glutes, quads (front leg)'),
-    labels: [T('Debout', 'Standing'), T('Descends le genou arrière', 'Drop the back knee')],
-    fig: {
-      dir: -1,
-      toe: [-9, 0],
-      props: [FLOOR, box(140, 112, 44, 25), { t: 'db', at: 'w1' }],
-      a: { h: [109, 30], n: [108, 41], p: [110, 82], e1: [108, 62], w1: [108, 82], e2: [106, 62], w2: [106, 82], k1: [95.1, 106.9], f1: [88, 135], k2: [123.2, 106.7], f2: [150, 110] },
-      b: { h: [107, 53], n: [108, 64], p: [112, 104], e1: [108, 85], w1: [108, 105], e2: [106, 85], w2: [106, 105], k1: [83.1, 106.4], k2: [128.6, 126.5] }
-    },
-    setup: T('Dos au banc, fais un grand pas en avant. Pose le dessus du pied arrière sur le banc. Haltères le long du corps (ou sans charge au début).',
-      'Stand a long stride in front of a bench, facing away. Rest the top of your back foot on the bench. Dumbbells at your sides (or no weight at first).'),
-    steps: [
-      T('Le poids est sur le pied avant : gros orteil, petit orteil et talon au sol.', 'Your weight is on the front foot: big toe, little toe and heel on the floor.'),
-      T('Descends à la verticale, genou arrière vers le sol, jusqu’à la cuisse avant à l’horizontale.', 'Lower straight down, back knee towards the floor, until your front thigh is about level.'),
-      T('Pousse dans tout le pied avant pour remonter.', 'Push through the whole front foot to stand back up.'),
-      T('Fais toutes les reps d’une jambe, puis change : les deux jambes = 1 série.', 'Do all reps on one leg, then switch: both legs = 1 set.')
-    ],
-    breathe: T('Inspire en descendant, souffle en remontant.', 'Breathe in on the way down, out on the way up.'),
-    mistakes: [
-      T('Genou avant qui rentre vers l’intérieur.', 'Front knee caving inwards.'),
-      T('Talon avant qui décolle : avance le pied avant.', 'Front heel lifting: move your front foot further out.')
-    ],
-    tip: T('Bon placement : en bas, le tibia avant est presque vertical.', 'Good distance: at the bottom, your front shin is almost vertical.')
-  },
 
   deadbug: {
     plain: T('Sur le dos, allonge un bras et la jambe opposée.', 'On your back, reach out one arm and the opposite leg.'),
@@ -279,32 +252,6 @@ const G = {
     ]
   },
 
-  rower: {
-    plain: T('Pousse avec les jambes, puis tire la poignée vers toi.', 'Push with your legs, then pull the handle to you.'),
-    kit: T('Long rail avec un siège qui glisse, et une poignée reliée à une grosse roue.', 'Long rail with a sliding seat, and a handle attached to a big round wheel.'),
-    muscles: T('Jambes, fessiers, dos, bras', 'Legs, glutes, back, arms'),
-    labels: [T('Attaque : jambes pliées', 'Catch: knees bent'), T('Fin : jambes, buste, bras', 'Finish: legs, body, arms')],
-    dur: 2.6,
-    fig: {
-      dir: -1,
-      props: [{ t: 'line', a: [30, 120], b: [186, 120], w: 3, cls: 'rail' }, { t: 'circle', c: [30, 104], r: 16 }, { t: 'line', a: [62, 102], b: [68, 120], w: 4 }, { t: 'line', a: [30, 120], b: [30, 137], w: 3 }, { t: 'line', a: [182, 120], b: [182, 137], w: 3 }, FLOOR, { t: 'cable', from: [36, 91], to: 'w1' }, { t: 'seat', at: 'p' }],
-      a: { h: [71, 61], n: [77, 71], p: [90, 112], e1: [63.8, 86], w1: [44, 89], k1: [75.4, 83.5], f1: [66, 112], e2: [61.8, 86], w2: [42, 89], k2: [73.4, 83.5], f2: [64, 112] },
-      b: { h: [138, 60], n: [135, 71], p: [125, 112], e1: [141.6, 89.9], w1: [122, 94], k1: [94.4, 102.5], f1: [66, 112], e2: [139.6, 89.9], w2: [120, 94], k2: [92.4, 102.5], f2: [64, 112] }
-    },
-    setup: T('Damper sur 3–4. Pieds dans les cale-pieds, sangle sur la partie la plus large du pied. Pendant l’échauffement : pieds posés sur les sangles, non attachés.',
-      'Damper on 3–4. Feet in the footrests, strap over the widest part of your foot. During the warm-up: feet resting on top, not strapped in.'),
-    steps: [
-      T('Attaque : tibias verticaux, bras tendus, buste légèrement penché en avant (1 h).', 'Catch: shins vertical, arms straight, torso leaning slightly forward (1 o’clock).'),
-      T('Poussée : d’abord les jambes, puis le buste bascule à 11 h, puis les bras tirent la poignée vers le bas des côtes.', 'Drive: legs push first, then the torso swings back to 11 o’clock, then the arms pull the handle to your lower ribs.'),
-      T('Retour dans l’ordre inverse : bras, buste, puis genoux.', 'Return in reverse order: arms, body, then knees.'),
-      T('Ordre à retenir : jambes – buste – bras / bras – buste – jambes.', 'Remember: legs – body – arms / arms – body – legs.')
-    ],
-    breathe: T('Souffle pendant la poussée, inspire au retour.', 'Breathe out on the drive, in on the return.'),
-    mistakes: [
-      T('Plier les genoux avant que la poignée les ait dépassés.', 'Bending your knees before the handle has passed them.'),
-      T('Arrondir le dos à l’attaque ou tirer d’abord avec les bras.', 'Rounding your back at the catch, or pulling with the arms first.')
-    ]
-  },
 
   glute_bridge: {
     plain: T('Sur le dos, genoux pliés, monte les hanches.', 'On your back with knees bent, lift your hips.'),
@@ -411,31 +358,6 @@ const G = {
     ]
   },
 
-  dead_hang: {
-    plain: T('Suspends-toi à une barre et laisse ton dos s’étirer.', 'Hang from a bar and let your back stretch out.'),
-    kit: T('Une barre fixe en hauteur, et une marche pour l’atteindre.', 'A fixed overhead bar, and a step to reach it.'),
-    muscles: T('Décompression de la colonne, épaules, prise', 'Spine decompression, shoulders, grip'),
-    labels: [T('Accroche-toi, bras tendus', 'Grab the bar, arms straight'), T('Relâche tout, laisse-toi pendre', 'Relax, let yourself hang')],
-    dur: 4,
-    fig: {
-      dir: 0,
-      props: [FLOOR, { t: 'line', a: [60, 14], b: [140, 14], w: 4 }, { t: 'line', a: [62, 14], b: [62, 137], w: 3 }, { t: 'line', a: [138, 14], b: [138, 137], w: 3 }],
-      a: { h: [100, 47], n: [100, 58], p: [100, 97], s1: [88, 60], s2: [112, 60], q1: [94, 98], q2: [106, 98], e1: [84, 39], w1: [82, 17], e2: [116, 39], w2: [118, 17], k1: [94, 114], f1: [94, 129], k2: [106, 114], f2: [106, 129] },
-      b: { h: [100, 52], n: [100, 63], p: [100, 102], s1: [88, 62], s2: [112, 62], q1: [94, 103], q2: [106, 103], e1: [84, 40], e2: [116, 40], k1: [94, 119], f1: [94, 134], k2: [106, 119], f2: [106, 134] }
-    },
-    setup: T('Barre de traction, prise largeur d’épaules paumes vers l’avant. Utilise une marche pour l’atteindre. Sans barre : mains sur le bureau, recule les pieds.',
-      'Pull-up bar, shoulder-width grip, palms forward. Use a step to reach it. No bar: hands on a desk, step your feet back.'),
-    steps: [
-      T('Suspends-toi bras tendus. Les pieds peuvent rester au sol pour alléger.', 'Hang with straight arms. Your feet can stay on the floor to take some weight.'),
-      T('Relâche les épaules et le bas du dos, laisse la colonne s’allonger.', 'Relax your shoulders and lower back, let your spine lengthen.'),
-      T('Respire lentement jusqu’à la fin du minuteur.', 'Breathe slowly until the timer ends.')
-    ],
-    breathe: T('Lent et profond par le ventre.', 'Slow and deep into your belly.'),
-    mistakes: [
-      T('Se balancer ou se laisser tomber d’un coup.', 'Swinging or dropping into the hang suddenly.'),
-      T('Bloquer la respiration.', 'Holding your breath.')
-    ]
-  },
 
   breathing_360: {
     plain: T('Assis, gonfle le ventre et les côtés, puis souffle.', 'Seated, fill your belly and sides, then breathe out.'),
@@ -489,26 +411,6 @@ const G = {
     mistakes: [T('Genoux qui rentrent.', 'Knees caving in.'), T('Dos qui s’arrondit en bas.', 'Back rounding at the bottom.')]
   },
 
-  knee_plank: {
-    plain: T('Sur les avant-bras et les genoux, tiens le corps droit.', 'On forearms and knees, hold your body straight.'),
-    kit: T('Un tapis de sol.', 'A floor mat.'),
-    muscles: T('Abdominaux profonds', 'Deep abs'),
-    labels: [T('Avant-bras et genoux au sol', 'Forearms and knees down'), T('Rentre le bassin, serre les fessiers', 'Tuck pelvis, squeeze glutes')],
-    dur: 4,
-    fig: {
-      dir: -1,
-      props: [FLOOR],
-      a: { h: [52, 105], n: [62, 110], p: [110, 131], e1: [63, 133], w1: [86, 133], e2: [61, 133], w2: [84, 133], k1: [137, 132], f1: [162, 130], k2: [135, 132], f2: [160, 130] },
-      b: { p: [110, 122] }
-    },
-    setup: T('Avant-bras au sol, coudes sous les épaules, genoux au sol.', 'Forearms on the floor, elbows under shoulders, knees down.'),
-    steps: [
-      T('Rentre le bassin (coccyx vers le sol) et serre les fessiers.', 'Tuck your pelvis (tailbone down) and squeeze your glutes.'),
-      T('Ligne droite de la tête aux genoux. Tiens en respirant.', 'Straight line from head to knees. Hold while breathing.')
-    ],
-    breathe: T('Respiration calme.', 'Calm breathing.'),
-    mistakes: [T('Ventre qui s’affaisse (dos creusé).', 'Belly sagging (arched back).')]
-  },
 
   db_rdl: {
     plain: T('Debout, penche-toi en reculant les fesses, dos plat.', 'Standing, push your hips back and lean, back flat.'),
@@ -634,33 +536,52 @@ const G = {
     tip: T('Le mouvement est tout petit. Si ton dos tire, glisse un coussin plat sous le ventre.', 'It’s a tiny movement. If you feel your lower back, slide a flat cushion under your belly.')
   },
 
-  calf_raise: {
-    plain: T('Debout, une main au mur, monte sur la pointe des pieds.', 'Standing, one hand on a wall, rise onto your toes.'),
-    kit: T('Un mur pour l’équilibre. Aucun matériel.', 'A wall for balance. No equipment.'),
-    muscles: T('Mollets, muscles de la voûte du pied', 'Calves, arch muscles of the foot'),
-    labels: [T('Pieds à plat, grand', 'Feet flat, stand tall'), T('Talons hauts, chevilles droites', 'Heels high, ankles straight')],
-    dur: 4,
+  db_curl: {
+    plain: T('Debout, monte deux haltères vers les épaules.', 'Standing, bring two dumbbells up to your shoulders.'),
+    kit: T('Deux haltères.', 'Two dumbbells.'),
+    muscles: T('Biceps, avant-bras', 'Biceps, forearms'),
+    labels: [T('Bras le long du corps', 'Arms by your sides'), T('Haltères aux épaules', 'Weights at your shoulders')],
     fig: {
-      dir: 1,
-      props: [FLOOR, { t: 'line', a: [140, 4], b: [140, 137], w: 6 }, { t: 'arrow', a: [84, 131], b: [84, 115] }],
-      a: { h: [100, 24], n: [100, 35], p: [100, 77], e1: [115, 48.2], w1: [135, 48], e2: [98, 56], w2: [98, 77], k1: [100, 103.5], f1: [98, 130], t1: [112, 135], k2: [98, 103.5], f2: [96, 130], t2: [110, 135] },
-      b: { h: [105, 15], n: [105, 26], p: [105, 68], e1: [115.7, 42.9], e2: [103, 47], w2: [103, 68], k1: [106, 94.5], f1: [105, 121], k2: [104, 94.5], f2: [103, 121] }
+      dir: 1, flat: true,
+      toe: [9, 9],
+      props: [FLOOR, { t: 'db', at: 'w1' }],
+      a: { h: [101, 33], n: [100, 44], p: [99, 85], e1: [100, 66], w1: [105, 86], k1: [103, 109], f1: [100, 133], e2: [98, 66], w2: [103, 86], k2: [101, 109], f2: [98, 133] },
+      b: { e1: [101, 66], w1: [114, 50.5], e2: [99, 66], w2: [112, 50.5] }
     },
-    setup: T('Debout face au mur, une main posée dessus pour l’équilibre. Pieds parallèles, largeur de hanches, orteils à plat.',
-      'Stand facing a wall, one hand on it for balance. Feet parallel, hip-width apart, toes flat.'),
+    setup: T('Debout, pieds largeur de hanches, un haltère dans chaque main, genoux souples. Si ton dos fatigue, fais-le assis.',
+      'Stand with feet hip-width, a dumbbell in each hand, knees soft. If your back tires, do it seated.'),
     steps: [
-      T('Appuie sur la base du gros orteil et du petit orteil, et remonte la voûte du pied sans crisper les orteils.', 'Press through the base of your big toe and little toe, and lift your arch without curling your toes.'),
-      T('Monte les talons en 2 secondes, bien à la verticale.', 'Raise your heels over 2 seconds, straight up.'),
-      T('Tiens 1 seconde en haut : chevilles droites, voûte haute.', 'Hold 1 second at the top: ankles straight, arches high.'),
-      T('Redescends en 3 secondes sans laisser la voûte s’écraser.', 'Lower over 3 seconds without letting your arch collapse.')
+      T('Coudes collés au corps, serre un peu les fessiers.', 'Elbows against your body, glutes lightly squeezed.'),
+      T('Monte les haltères sans bouger les coudes.', 'Raise the weights without moving your elbows.'),
+      T('Redescends en 2 secondes, jusqu’aux bras presque tendus.', 'Lower over 2 seconds until your arms are almost straight.')
     ],
     breathe: T('Souffle en montant, inspire en descendant.', 'Breathe out going up, in going down.'),
-    mistakes: [
-      T('Laisser la cheville rouler vers l’intérieur (regarde surtout le pied droit).', 'Letting your ankle roll inwards (watch your right foot especially).'),
-      T('Rebondir ou pencher tout le corps vers le mur.', 'Bouncing or leaning your whole body into the wall.')
-    ],
-    tip: T('Fais-le pieds nus devant un miroir : tu verras tout de suite si la voûte s’affaisse.', 'Do it barefoot by a mirror: you’ll see right away if your arch drops.')
+    mistakes: [T('Balancer le buste pour lancer la charge.', 'Swinging your torso to throw the weight up.'), T('Laisser les coudes partir vers l’avant.', 'Letting your elbows drift forward.')]
   },
+
+  triceps_pushdown: {
+    plain: T('Debout face à un câble, pousse la barre vers le bas.', 'Standing at a cable, push the bar down.'),
+    kit: T('Une poulie haute avec une petite barre ou une corde.', 'A high pulley with a short bar or a rope.'),
+    muscles: T('Triceps', 'Triceps'),
+    labels: [T('Avant-bras hauts', 'Forearms up'), T('Bras tendus vers le bas', 'Arms straight down')],
+    fig: {
+      dir: 1, flat: true,
+      toe: [9, 9],
+      props: [FLOOR, { t: 'line', a: [160, 4], b: [160, 137], w: 4 }, { t: 'line', a: [116, 4], b: [160, 4], w: 3 }, { t: 'cable', from: [116, 4], to: 'w1' }, { t: 'bar', at: 'w1' }],
+      a: { h: [104, 34], n: [102, 45], p: [97, 85], e1: [100, 67], w1: [117, 56], k1: [103, 109], f1: [99, 133], e2: [98, 67], w2: [115, 56], k2: [101, 109], f2: [97, 133] },
+      b: { e1: [101, 67], w1: [110, 85], e2: [99, 67], w2: [108, 85] }
+    },
+    setup: T('Face à la poulie, un petit pas en arrière. Coudes collés aux côtes, genoux souples.',
+      'Face the pulley, take a small step back. Elbows against your ribs, knees soft.'),
+    steps: [
+      T('Penche-toi à peine vers l’avant, dos long.', 'Lean forward only slightly, long back.'),
+      T('Pousse la barre vers le bas jusqu’aux bras tendus, sans bouger les coudes.', 'Push the bar down until your arms are straight, elbows still.'),
+      T('Laisse remonter en 2 secondes, sans que les épaules suivent.', 'Let it rise over 2 seconds without your shoulders following.')
+    ],
+    breathe: T('Souffle en poussant, inspire en remontant.', 'Breathe out as you push, in as it rises.'),
+    mistakes: [T('Écarter les coudes pour pousser avec les épaules.', 'Flaring your elbows to push with your shoulders.'), T('Se pencher de tout son poids sur la barre.', 'Leaning your whole weight on the bar.')]
+  },
+
 
   hip_thrust: {
     plain: T('Haut du dos sur un banc, monte les hanches.', 'Upper back on a bench, lift your hips.'),
@@ -740,55 +661,54 @@ const G = {
     ]
   },
 
-  pack_walk: {
-    dur: 1.6,
-    plain: T('Marche avec un sac à dos lesté.', 'Walk with a loaded backpack.'),
-    kit: T('Un sac à dos avec ceinture ventrale, et des bouteilles d’eau comme poids.', 'A backpack with a hip belt, and water bottles as weight.'),
-    muscles: T('Jambes, dos, gainage', 'Legs, back, core'),
-    labels: [T('Sac haut et serré', 'Pack high and snug'), T('Petits pas réguliers', 'Short steady steps')],
+
+  incline_walk: {
+    dur: 1.5,
+    plain: T('Marche d’un bon pas sur un tapis incliné.', 'Walk briskly on a sloped treadmill.'),
+    kit: T('Un tapis de course dont la pente se règle.', 'A treadmill with an adjustable slope.'),
+    muscles: T('Fessiers, cuisses, mollets, souffle', 'Glutes, thighs, calves, breath'),
+    labels: [T('Grand, regard loin', 'Tall, eyes far ahead'), T('Pousse le sol derrière toi', 'Push the ground behind you')],
     fig: {
-      dir: 1, walk: true,
-      props: [FLOOR, { t: 'pack', at: 'n' }],
+      dir: 1, walk: true, slope: 7,
+      props: [{ t: 'line', a: [38, 141.5], b: [166, 141.5], w: 6 }, { t: 'line', a: [160, 138], b: [152, 84], w: 3.5 }, { t: 'line', a: [152, 84], b: [139, 84], w: 4 }],
       a: { h: [103, 32], n: [101, 43], p: [100, 86], e1: [94, 63], w1: [91, 84], e2: [107, 63], w2: [115, 81], k1: [112, 107], f1: [120, 131], k2: [98, 111], f2: [80, 128] }
     },
-    setup: T('Charge le lourd contre le dos, à mi-hauteur. Serre la ceinture sur les hanches, puis les bretelles.', 'Put the heavy things against your back, mid-height. Tighten the hip belt first, then the shoulder straps.'),
+    setup: T('Règle la pente demandée, puis monte la vitesse jusqu’à respirer fort en pouvant encore parler. Souvent entre 4 et 5,5 km/h.', 'Set the slope shown, then raise the speed until you breathe hard but can still talk. Often between 4 and 5.5 km/h.'),
     steps: [
-      T('Soulève le sac en pliant les genoux, passe une bretelle, puis l’autre.', 'Lift the pack by bending your knees, one strap, then the other.'),
-      T('Marche à ton allure habituelle, pas plus vite.', 'Walk at your usual pace, no faster.'),
-      T('Dans les montées, raccourcis le pas.', 'On climbs, shorten your stride.')
+      T('Lâche les barres et balance les bras, comme avec des bâtons.', 'Let go of the rails and swing your arms, as if you had poles.'),
+      T('Fais des pas courts et pousse avec la fesse.', 'Take short steps and push with your glutes.'),
+      T('Si le bas du dos tire, baisse la pente de 2 points et continue.', 'If your lower back pulls, lower the slope by 2 points and carry on.')
     ],
-    breathe: T('Librement. Tu dois pouvoir finir une phrase.', 'Freely. You should be able to finish a sentence.'),
+    breathe: T('Fort, mais tu peux encore dire une phrase courte.', 'Hard, but you can still say a short sentence.'),
     mistakes: [
-      T('Un sac qui ballotte bas sur les reins.', 'A pack swinging low on your lower back.'),
-      T('Ajouter du poids et de la durée le même jour.', 'Adding weight and time on the same day.')
+      T('Se tenir aux barres : la pente ne travaille plus.', 'Holding the rails: the slope stops working for you.'),
+      T('Casser le buste vers l’avant.', 'Folding forward at the waist.')
     ]
   },
-
-  stand_tall: {
-    dur: 4.4,
-    plain: T('Debout, mains sur les hanches, penche-toi un peu en arrière.', 'Standing, hands on hips, lean back a little.'),
-    kit: T('Rien. À côté de ton bureau.', 'Nothing. Next to your desk.'),
-    muscles: T('Casse la position assise', 'Undoes the sitting position'),
-    labels: [T('Debout, fessiers serrés', 'Standing, glutes tight'), T('Un peu en arrière', 'Slightly back')],
+  one_leg_stand: {
+    plain: T('Tiens debout sur une jambe, comme en glissant sur un ski.', 'Stand on one leg, as if gliding on one ski.'),
+    kit: T('Un mur ou un bureau à portée de main.', 'A wall or a desk within reach.'),
+    muscles: T('Cheville, fessier, équilibre', 'Ankle, glute, balance'),
+    labels: [T('Debout, grand', 'Stand tall'), T('Un genou levé, bassin droit', 'One knee up, hips level')],
+    dur: 4,
     fig: {
       dir: 1,
       toe: [9, 9],
       props: [FLOOR],
-      a: { h: [101, 32], n: [100, 43], p: [100, 86], e1: [84, 62], w1: [94, 82], e2: [86, 62], w2: [95, 82], k1: [101, 110], f1: [99, 135], k2: [99, 110], f2: [97, 135] },
-      b: { h: [90, 34], n: [92, 45], p: [104, 86], e1: [77, 64], w1: [92, 81], e2: [79, 64], w2: [93, 81], k1: [103, 110], k2: [101, 110] }
+      a: { h: [101, 27], n: [100, 38], p: [100, 80], e1: [102, 59], w1: [108, 78], e2: [98, 59], w2: [104, 78], k1: [101, 106.5], f1: [99, 133], k2: [99, 106.5], f2: [97, 133] },
+      b: { h: [103, 27], n: [101, 38], p: [100, 80], e1: [113, 54], w1: [130, 62], e2: [90, 56], w2: [78, 70], k1: [103, 106], f1: [99, 132], k2: [119, 98], f2: [110, 123] }
     },
-    setup: T('Lève-toi, pieds à largeur de hanches, mains sur le haut des fesses.', 'Stand up, feet hip-width, hands on the top of your glutes.'),
+    setup: T('Debout, un mur à portée de main, chaussures ou pieds nus. Regarde un point fixe devant toi.', 'Stand with a wall within reach, shoes or barefoot. Look at a fixed point ahead.'),
     steps: [
-      T('Serre les fessiers et grandis-toi.', 'Squeeze your glutes and grow tall.'),
-      T('Penche-toi doucement en arrière, juste avant que ça gêne.', 'Lean back gently, just short of discomfort.'),
-      T('Reviens. Recommence sans forcer.', 'Come back. Repeat without forcing.')
+      T('Genou d’appui souple, lève l’autre pied.', 'Soften the standing knee and lift the other foot.'),
+      T('Garde le bassin droit et le dos long.', 'Keep your hips level and your back long.'),
+      T('Laisse la cheville travailler. Pose un doigt au mur si besoin.', 'Let the ankle work. Touch the wall with a finger if you need to.')
     ],
-    breathe: T('Souffle en allant vers l’arrière.', 'Breathe out as you lean back.'),
-    mistakes: [
-      T('Casser la nuque en arrière.', 'Throwing your head back.'),
-      T('Insister si une douleur descend dans la jambe : arrête-toi.', 'Pushing on if pain goes down your leg: stop.')
-    ]
-  }
+    breathe: T('Respire normalement.', 'Breathe normally.'),
+    mistakes: [T('Verrouiller le genou d’appui.', 'Locking the standing knee.'), T('Laisser la hanche partir sur le côté.', 'Letting your hip drop to the side.')],
+    tip: T('Trop facile ? Balance les bras comme avec des bâtons.', 'Too easy? Swing your arms as if holding poles.')
+  },
+
 };
 
 export const hasGuide = (id) => !!G[id];

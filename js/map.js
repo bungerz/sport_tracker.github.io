@@ -5,13 +5,13 @@
 
 import { html, raw } from './lib.js';
 import { L } from './i18n.js';
-import { markShort, destShort, bestOf } from './route.js';
+import { markShort, bestOf } from './route.js';
 
 const W = 400, H = 760, STEP = 10, TOP = 78, FOOT = 705;
 const r1 = (v) => Math.round(v * 10) / 10;
 const rng = (seed) => () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822507) + 3266489909) >>> 0; return ((seed ^ (seed >>> 13)) >>> 0) / 4294967296; };
-const SEED = { mountain: 11, carry: 42, row: 77, desk: 105 };
-const memo = {};
+const SEED = 58;
+let memo = null;
 
 /** Relie les morceaux de courbe (marching squares) puis les lisse. */
 function contour(z, nx, ny, level) {
@@ -54,9 +54,9 @@ function contour(z, nx, ny, level) {
   return d;
 }
 
-function terrain(dest) {
-  if (memo[dest]) return memo[dest];
-  const rnd = rng(SEED[dest] || 1), nx = W / STEP, ny = H / STEP;
+function terrain() {
+  if (memo) return memo;
+  const rnd = rng(SEED), nx = W / STEP, ny = H / STEP;
   const bumps = Array.from({ length: 13 }, () => [rnd() * W, 60 + rnd() * (H - 60), 36 + rnd() * 70, (rnd() - 0.42) * 0.3]);
   const h = (x, y) => 0.95 * Math.exp(-(((x - 212) / 175) ** 2) - ((y - TOP + 14) / 300) ** 2) + 0.32 * (1 - y / H) + bumps.reduce((a, [bx, by, s, v]) => a + v * Math.exp(-((x - bx) ** 2 + (y - by) ** 2) / (2 * s * s)), 0);
   const z = Array.from({ length: ny + 1 }, (_, j) => Array.from({ length: nx + 1 }, (_, i) => h(i * STEP, j * STEP)));
@@ -64,12 +64,12 @@ function terrain(dest) {
   for (let i = -4; i < 28; i++) { const d = contour(z, nx, ny, i * 0.055 + 0.001); if (i % 5 === 0) thick += d; else thin += d; }
   const wood = Array.from({ length: 5 }, () => [rnd() * W, 330 + rnd() * 400, 46 + rnd() * 50, 26 + rnd() * 30, rnd() * 60 - 30].map(r1));
   const side = rnd() < 0.5 ? 52 : 348;
-  return (memo[dest] = { thin, thick, wood, lake: [side, 610], phase: rnd() * 6 });
+  return (memo = { thin, thick, wood, lake: [side, 610], phase: rnd() * 6 });
 }
 
 /** Points du sentier : le départ, puis un point par repère. */
-function points(dest, n) {
-  const { phase } = terrain(dest);
+function points(n) {
+  const { phase } = terrain();
   return Array.from({ length: n + 1 }, (_, i) => {
     const t = i / n, a = 92 * (1 - t) ** 0.6 + 8;
     return i === n ? [212, TOP] : [r1(204 + a * Math.sin(phase + i * 1.18)), r1(FOOT - t * (FOOT - TOP))];
@@ -91,7 +91,7 @@ export const cairnAt = (x, y, k = 1) => raw(`<g transform="translate(${x} ${y}) 
  * mode 'hero' : la fenêtre autour de là où on en est.
  */
 export function mapView(db, rt, mode = 'full') {
-  const dest = db.dest, t = terrain(dest), n = rt.total, P = points(dest, n), here = rt.next ? rt.marks.indexOf(rt.next) : n;
+  const t = terrain(), n = rt.total, P = points(n), here = rt.next ? rt.marks.indexOf(rt.next) : n;
   const part = rt.next ? 0.34 + 0.42 * bestOf(db, rt.next).part : 0;
   const a = P[here], b = P[here + 1] || a, d = curve(P), full = mode === 'full';
   const y0 = full ? 0 : Math.round(Math.min(H - 262, Math.max(0, (a[1] + b[1]) / 2 - 118)));
@@ -100,10 +100,9 @@ export function mapView(db, rt, mode = 'full') {
   const done = len.slice(0, here).reduce((x, y) => x + y, 0) + (len[here] || 0) * part;
   const pos = rt.next ? [r1(a[0] + (b[0] - a[0]) * part), r1(a[1] + (b[1] - a[1]) * part)] : a;
   const labels = rt.marks.map((m, i) => {
-    const [x, y] = P[i + 1], end = x < 204, isNext = m === rt.next, last = i === n - 1;
-    const name = last ? destShort(dest) : markShort(m);
-    const body = html`${m.got && !last ? cairnAt(x, y + 5, 0.95) : last ? raw(`<path class="peak ${m.got ? 'got' : ''}" d="M${x - 10} ${y + 6}L${x} ${y - 12}L${x + 10} ${y + 6}z"/>`) : isNext ? raw(`<path class="aim" d="M${x} ${y - 9}l9 9-9 9-9-9z"/>`) : raw(`<circle class="dot" cx="${x}" cy="${y}" r="4.5"/>`)}
-      <text x="${last ? x : end ? x - 15 : x + 15}" y="${last ? y - 20 : y + 4.5}" text-anchor="${last ? 'middle' : end ? 'end' : 'start'}" class="${isNext ? 'on' : ''} ${last ? 'top' : ''}">${name}</text>`;
+    const [x, y] = P[i + 1], left = x < 204, isNext = m === rt.next, last = i === n - 1, k = last ? 1 : 0.8;
+    const body = html`${m.end ? raw(`<path class="peak ${m.got ? 'got' : isNext ? 'next' : ''}" d="M${r1(x - 10 * k)} ${r1(y + 6 * k)}L${x} ${r1(y - 12 * k)}L${r1(x + 10 * k)} ${r1(y + 6 * k)}z"/>`) : m.got ? cairnAt(x, y + 5, 0.95) : isNext ? raw(`<path class="aim" d="M${x} ${y - 9}l9 9-9 9-9-9z"/>`) : raw(`<circle class="dot" cx="${x}" cy="${y}" r="4.5"/>`)}
+      <text x="${last ? x : left ? x - 15 : x + 15}" y="${last ? y - 20 : y + 4.5}" text-anchor="${last ? 'middle' : left ? 'end' : 'start'}" class="${isNext ? 'on' : ''} ${m.end ? 'top' : ''}">${markShort(m)}</text>`;
     return full ? html`<g role="button" tabindex="0" data-act="mark" data-v="${m.id}" aria-label="${m.name}${m.got ? L(', fait', ', done') : ''}"><circle cx="${x}" cy="${y}" r="21" fill="transparent"/>${body}</g>` : html`<g>${body}</g>`;
   });
   return html`<svg class="map m-${mode}" viewBox="0 ${y0} ${W} ${full ? H : 262}" preserveAspectRatio="xMidYMid slice" ${raw(full ? `role="group" aria-label="${L('Carte de ton itinéraire', 'Map of your route')}"` : 'aria-hidden="true"')}>
