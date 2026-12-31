@@ -2,7 +2,7 @@
 // Contenu : mouvements, remplacements, activités
 // cost : contrainte lombaire estimée (0 = aucune … 3 = élevée)
 // reps : fourchette. Large (8 à 15) quand le cran suivant pèse lourd, étroite à la presse.
-// inc : hausse minimale. db : haltères, la charge suit le râtelier de la salle (RACK).
+// inc : hausse minimale. db : haltères, la charge suit le râtelier de la salle (RACK) ; 1 partout, pour ne sauter aucun haltère.
 // part : 'core' le socle · 'work' le muscle · 'end' la fin · 'care' les soins
 // Les identifiants historiques sont conservés : les charges passées restent valables.
 // ============================================================
@@ -22,13 +22,13 @@ const M = {
   incline_db_bench_press: { name: T('Développé incliné', 'Incline dumbbell press'), part: 'work', cost: 1, reps: [8, 15], inc: 1, start: 0.13, min: 4, max: 40, pair: true, db: true },
   db_bench_press: { name: T('Développé couché', 'Flat dumbbell press'), part: 'work', cost: 1, reps: [8, 15], inc: 1, start: 0.13, min: 4, max: 40, pair: true, db: true },
   seated_leg_curl: { name: T('Leg curl assis', 'Seated leg curl'), part: 'work', cost: 0, reps: [8, 12], inc: 5, start: 0.35, min: 15, max: 90 },
-  goblet_squat: { name: T('Goblet squat', 'Goblet squat'), part: 'work', cost: 1, reps: [8, 15], inc: 2, start: 0.09, min: 4, max: 40, db: true },
+  goblet_squat: { name: T('Goblet squat', 'Goblet squat'), part: 'work', cost: 1, reps: [8, 15], inc: 1, start: 0.09, min: 4, max: 40, db: true },
   chest_supported_db_row: { name: T('Rowing buste appuyé', 'Chest-supported row'), part: 'work', cost: 1, reps: [8, 15], inc: 1, start: 0.12, min: 4, max: 40, pair: true, db: true },
   seated_db_ohp: { name: T('Développé épaules assis', 'Seated shoulder press'), part: 'work', cost: 2, reps: [8, 15], inc: 1, start: 0.09, min: 4, max: 30, pair: true, db: true },
-  hip_thrust: { name: T('Hip thrust', 'Hip thrust'), part: 'work', cost: 1, reps: [8, 15], inc: 2, start: 0.1, min: 0, max: 50, db: true },
+  hip_thrust: { name: T('Hip thrust', 'Hip thrust'), part: 'work', cost: 1, reps: [8, 15], inc: 1, start: 0.1, min: 0, max: 50, db: true },
   db_rdl: { name: T('Soulevé de terre roumain', 'Romanian deadlift'), part: 'work', cost: 3, reps: [8, 15], inc: 1, start: 0.09, min: 4, max: 34, pair: true, db: true },
   // ---------- Remplacements ----------
-  db_lateral_raise: { name: T('Élévations latérales', 'Lateral raise'), part: 'work', cost: 0, reps: [12, 20], inc: 1, start: 0.05, min: 2, max: 16, pair: true, db: true },
+  db_lateral_raise: { name: T('Élévations latérales', 'Lateral raise'), part: 'work', cost: 0, reps: [10, 20], inc: 1, start: 0.05, min: 2, max: 16, pair: true, db: true },
   incline_pushup: { name: T('Pompes inclinées', 'Incline push-up'), part: 'work', cost: 0, reps: [6, 12] },
   step_up: { name: T('Montée sur banc', 'Bench step-up'), part: 'work', cost: 1, reps: [8, 10], sides: true },
   sit_to_stand: { name: T('Assis-debout', 'Sit to stand'), part: 'work', cost: 0, reps: [8, 12] },
@@ -36,7 +36,7 @@ const M = {
   // ---------- Fin de séance ----------
   incline_walk: { name: T('Tapis en pente', 'Incline treadmill'), part: 'end', cost: 0, reps: [480, 720], timed: true, moving: true, step: 120, unit: '%', inc: 0.5, first: 4, min: 1, max: 12 },
   one_leg_stand: { name: T('Équilibre sur une jambe', 'One-leg balance'), part: 'end', cost: 0, reps: [20, 30], timed: true, sides: true },
-  suitcase_carry: { name: T('Marche de la valise', 'Suitcase carry'), part: 'end', cost: 1, reps: [30, 40], timed: true, moving: true, sides: true, inc: 2, start: 0.1, min: 4, max: 40, db: true },
+  suitcase_carry: { name: T('Marche de la valise', 'Suitcase carry'), part: 'end', cost: 1, reps: [30, 40], timed: true, moving: true, sides: true, inc: 1, start: 0.1, min: 4, max: 40, db: true },
   db_curl: { name: T('Curl biceps', 'Biceps curl'), part: 'end', cost: 0, reps: [8, 15], inc: 1, start: 0.08, min: 3, max: 24, pair: true, db: true },
   triceps_pushdown: { name: T('Extension triceps', 'Triceps pushdown'), part: 'end', cost: 0, reps: [10, 12], inc: 2.5, start: 0.15, min: 5, max: 60 },
   // ---------- Soins ----------

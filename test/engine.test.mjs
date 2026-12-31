@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { judge, targetFor, history, isOut, sideRung, session, short, stand, due, today, stageOf, skiPrep, nextSession, letterOf, flareStep, pastFlares, protein, weekStats, longWalk, nextStep } from '../js/engine.js';
 import { anchorLoads, route, stones, marksOf, markName, markShort, movesFor } from '../js/route.js';
-import { MOVE_IDS, move, insteadOf, SIDE, PARTS, KIND_IDS, kindName, RACK } from '../js/moves.js';
+import { MOVE_IDS, move, insteadOf, SIDE, PARTS, KIND_IDS, kindName, RACK, snap } from '../js/moves.js';
 import { clean, fromOld } from '../js/store.js';
 import { hasGuide, guide, figOf } from '../js/guides.js';
 import { frameAt, poseAt } from '../js/figures.js';
@@ -49,14 +49,16 @@ test('dumbbells: the load follows the rack, odd loads included, and the jump nev
   const at = (id, w, r, feel = 'hard') => { const db = DB({ log: [lift(10, sets(id, 3, w, r, feel))] }); return targetFor(db, history(db), id, 'go', D(14), true); };
   for (const id of MOVE_IDS.map(move).filter((m) => m.db && !m.timed).map((m) => m.id)) {
     const m = move(id), hi = m.reps[1];
-    for (const w of RACK.filter((x) => x >= 10 && x < m.max)) {
+    // Dès la charge de départ (75 kg), et sans sauter un haltère. Plus bas, un kilo pèse trop : aucune fourchette n'y suffit
+    for (const w of RACK.filter((x) => x >= snap(m, 75 * m.start) && x < m.max)) {
       const t = at(id, w, hi), real = Math.floor(((w * (1 + hi / 30)) / t.w - 1) * 30); // Epley
-      assert.ok(RACK.includes(t.w) && t.change === 'up', `${id} ${w}`);
+      assert.deepEqual([t.w, t.change], [RACK[RACK.indexOf(w) + 1], 'up'], `${id} ${w}`);
       assert.notEqual(at(id, t.w, real).change, 'down', `${id} ${w} > ${t.w} : ${real} répétitions`);
     }
   }
   assert.deepEqual([[13, 15], [13, 5], [12, 5], [9, 15]].map(([w, r]) => at('seated_db_ohp', w, r).w), [14, 12, 10, 10]);
-  assert.deepEqual([[13, 15], [13, 5]].map(([w, r]) => at('goblet_squat', w, r).w), [16, 10]);
+  assert.deepEqual([[13, 15], [13, 5]].map(([w, r]) => at('goblet_squat', w, r).w), [14, 12]);
+  assert.deepEqual([7, 8, 9, 10].map((w) => at('suitcase_carry', w, 40).w), [8, 9, 10, 12]);
   // Une série corrigée à 8 sur 12 ne fait pas monter la charge
   assert.deepEqual([at('leg_press', 100, 12).w, at('leg_press', 100, 8).w], [105, 100]);
 });
@@ -96,6 +98,8 @@ test('the long walk: grows when done, holds after a missed or bad week, short be
   assert.deepEqual([5, 12, 19, 26, 40].map((n) => min(DB({ trip, log: four }), n)), [30, 40, 50, 30, 45]);
   assert.deepEqual([5, 12, 19, 26].map((n) => min(DB({ trip: { date: D(40) }, log: four }), n)), [30, 40, 50, 60]);
   assert.deepEqual([12, 19, 26].map((n) => min(DB({ log: four }), n)), [40, 45, 45]); // sans ski : 45
+  // Sortie en semaine : la semaine du ski reste légère, du lundi au vendredi
+  for (const k of [28, 29, 30, 31, 32]) for (const n of [26, 28, k]) assert.equal(min(DB({ trip: { date: D(k) }, log: four }), n), 30, `ski ${D(k)}, le ${D(n)}`);
   assert.equal(min(DB({ trip, log: [w(5, 30)] }), 19), 40); // semaine sautée
   assert.equal(min(DB({ trip, log: [w(5, 20)] }), 12), 30); // trop courte
   assert.equal(min(DB({ trip, log: [w(5, 30)], days: days({ 5: 2, 6: 2 }) }), 12), 30);

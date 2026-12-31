@@ -354,8 +354,10 @@ function workView(r) {
     <div class="row">${r.phase === 'free' ? '' : html`<button class="link" data-act="r:pause">${r.paused ? L('Reprendre', 'Resume') : L('Pause', 'Pause')}</button>`}${painBtn()}</div>`];
 }
 
+/** Ce qu'on corrige : le geste est nommé quand le suivant affiché n'est pas le même. */
+const did = (r, k) => { const id = r.done[k]?.id, n = L('répétitions faites', 'reps done'); return id && id !== item(r).id ? `${move(id).name} · ${n}` : n; };
 function restView(r) {
-  const it = item(r), m = move(it.id), left = r.paused ? r.left : (r.end - now()) / 1000, same = r.set > 1, k = r.done.length - 1, fix = r.fix ? gotStep(r, k, L('répétitions faites', 'reps done')) : '';
+  const it = item(r), m = move(it.id), left = r.paused ? r.left : (r.end - now()) / 1000, same = r.set > 1, k = r.done.length - 1, fix = r.fix ? gotStep(r, k, did(r, k)) : '';
   return [html`<p class="phase">${L('Repos', 'Rest')}</p><p class="clock"><b id="r-clock">${face(left)}</b></p>${pace()}
     ${fix ? html`<div class="steppers">${fix}</div>` : ''}
     <section class="upnext"><div class="thumb">${figure(it.id, 'b', true)}</div><div><small>${same ? L(`Série ${r.set} sur ${it.sets}`, `Set ${r.set} of ${it.sets}`) : L('Ensuite', 'Next')}</small><h2>${m.name}</h2><p>${doseText({ ...it, sets: 1 })}${it.w ? ` · ${loadText(m, it.w)}` : ''}</p></div></section>

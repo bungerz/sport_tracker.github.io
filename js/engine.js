@@ -308,7 +308,7 @@ const longest = (db, monday) => Math.max(0, ...db.log.filter((w) => ['walk', 'hi
  */
 export function longWalk(db, day) {
   const monday = (k) => dayKey(startOfWeek(fromKey(k))), now = monday(day), first = monday(db.since);
-  const plan = (m, level) => { const ski = skiPrep(db, shift(m, 5)); return ski?.taper ? { min: WALK.from, grow: false } : { min: Math.min(level, ski ? WALK.ski : WALK.steady), grow: true, top: ski ? WALK.ski : WALK.steady }; };
+  const plan = (m, level) => { const ski = skiPrep(db, shift(m, 5)); return ski?.taper || skiPrep(db, m)?.taper ? { min: WALK.from, grow: false } : { min: Math.min(level, ski ? WALK.ski : WALK.steady), grow: true, top: ski ? WALK.ski : WALK.steady }; };
   let level = WALK.from, last = first;
   for (let m = first; m < now; m = shift(m, 7)) {
     const end = shift(m, 6), p = plan(m, level);

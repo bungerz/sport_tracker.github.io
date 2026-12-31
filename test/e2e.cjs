@@ -238,8 +238,11 @@ const tests = {
     await page.click(START);
     await skipTo(page, 'Développé incliné');
     assert.match(await page.textContent('.r-body'), /En alternance avec\s:\sRowing/);
+    await page.click('[data-act="r:go"]');
+    for (let i = 0; i < 12 && !(await page.locator('.run.rest').count()); i++) await run(5);
+    assert.match(await page.textContent('.steppers'), /Développé incliné · répétitions faites/); // le suivant affiché est le rowing
     const taps = await through(page, run);
-    assert.equal(taps, 3); // développé, rowing, valise
+    assert.equal(taps, 2); // après le développé : rowing, valise
     await page.click('[data-act="r:save"]');
     assert.deepEqual((await db()).log[0].sets.map((s) => s.id), ['incline_db_bench_press', 'chest_supported_db_row', 'incline_db_bench_press', 'chest_supported_db_row', 'suitcase_carry', 'suitcase_carry']);
     assert.ok((await said()).some((s) => /Rowing buste appuyé. Série 2/.test(s)));
