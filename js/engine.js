@@ -11,14 +11,13 @@
 
 import { L } from './i18n.js';
 import { dayKey, fromKey, addDays, startOfWeek, clamp } from './lib.js';
-import { move, hasMove, SIDE, insteadOf } from './moves.js';
+import { move, hasMove, SIDE, insteadOf, up, down, snap } from './moves.js';
 import { isOuting } from './route.js';
 
 const shift = (k, n) => dayKey(addDays(fromKey(k), n));
 export const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 864e5);
 const dow = (k) => (fromKey(k).getDay() + 6) % 7; // lundi = 0
 const fOf = (db, k) => db.days[k]?.f ?? null;
-const roundTo = (v, s) => (s ? Math.round(v / s) * s : v);
 
 // ------------------------------------------------------------
 // Le juge
@@ -103,6 +102,12 @@ function quality(m, e) {
   return { hard: hard > 0, struggled: !e.sets.length || e.sets.some((s) => s.r < lo) || hard >= Math.ceil(e.sets.length / 2), top: e.sets.length > 0 && !hard && e.sets.every((s) => s.r >= hi) };
 }
 
+/** Répétitions attendues à la nouvelle charge, d'après la formule d'Epley : un petit cran ne fait pas tout recommencer du bas. */
+function landing(m, w, r, to) {
+  const [lo, hi] = m.reps;
+  return m.timed || !to ? lo : clamp(Math.floor(((w * (1 + r / 30)) / to - 1) * 30), lo, hi);
+}
+
 /** Un geste qui a fait mal deux fois de suite sort six semaines ; un geste mis de côté, jusqu'à nouvel ordre. */
 export function isOut(H, skip, id, day) {
   const two = (H[id] || []).filter((e) => e.day <= day).slice(-2);
@@ -115,15 +120,15 @@ export function isOut(H, skip, id, day) {
  */
 function buildTarget(m, list, last, w, state) {
   const [lo, hi] = m.reps, min = least(last), by = stepOf(m);
-  const lighter = Math.max(Math.min(w, m.min), w - m.inc), before = list[list.length - 2];
+  const lighter = down(m, w), higher = up(m, w), before = list[list.length - 2];
   const same = (e) => e?.sets.length > 0 && weightOf(e.sets) === w;
   if (!m.inc && min < lo) return { w, r: lo, change: 'hold', why: L(`Vise ${lo} répétitions propres, quitte à souffler au milieu.`, `Aim for ${lo} clean reps, even with a breath halfway.`) };
   if (min < lo - 2 * by || (min < lo && same(before) && least(before) < lo)) return { w: lighter, r: lo, change: 'down', why: L('Trop lourd pour l’instant : un cran de moins, même effort.', 'Too heavy for now: one notch less, same effort.') };
   if (state === 'hold') return { w, r: clamp(min, lo, hi), change: 'hold', why: L('Pareil que la dernière fois : on ne monte rien pour l’instant.', 'Same as last time: nothing goes up for now.') };
   if (min < lo) return { w, r: lo, change: 'hold', why: L(`Presque : même charge, vise ${lo} partout.`, `Nearly there: same load, aim for ${lo} on every set.`) };
-  if (w < m.max && (min >= hi || isEasy(last))) return { w: Math.min(m.max, w + m.inc), r: lo, change: 'up', why: min >= hi ? L('Toutes les séries au maximum : on ajoute du poids.', 'Every set at the top: adding weight.') : L('C’était facile : on ajoute du poids.', 'That was easy: adding weight.') };
+  if (w < m.max && (min >= hi || isEasy(last))) return { w: higher, r: landing(m, w, min, higher), change: 'up', why: min >= hi ? L('Toutes les séries au maximum : on ajoute du poids.', 'Every set at the top: adding weight.') : L('C’était facile : on ajoute du poids.', 'That was easy: adding weight.') };
   const three = list.slice(-3);
-  if (three.length === 3 && min < hi && w > m.min && three.every((e) => same(e) && quality(m, e).hard) && min <= least(three[0])) return { w: lighter, r: hi, change: 'down', why: L('Trois séances dures sans progrès : un cran de moins et plus de répétitions, pour repartir.', 'Three hard sessions with no progress: one notch less and more reps, to get going again.') };
+  if (three.length === 3 && min < hi && w > m.min && three.every((e) => same(e) && quality(m, e).hard) && min <= least(three[0])) return { w: lighter, r: m.timed ? hi : landing(m, w, min, lighter), change: 'down', why: L('Trois séances dures sans progrès : un cran de moins et plus de répétitions, pour repartir.', 'Three hard sessions with no progress: one notch less and more reps, to get going again.') };
   if (min >= hi) return { w, r: hi, change: 'hold', why: L('Maîtrisé : ralentis le mouvement.', 'Mastered: slow the movement down.') };
   return { w, r: Math.min(hi, min + by), change: 'reps', why: more(m) };
 }
@@ -131,24 +136,25 @@ function buildTarget(m, list, last, w, state) {
 export function targetFor(db, H, id, state, day, hard = stageOf(db, day) === 'muscle') {
   const m = move(id), [lo, hi] = m.reps;
   const list = (H[id] || []).filter((e) => e.day <= day), last = list[list.length - 1];
-  const first = m.first ?? (m.inc ? clamp(roundTo((db.bw || 75) * m.start, m.inc), m.min, m.max) : 0);
+  const first = m.first ?? (m.inc ? snap(m, (db.bw || 75) * m.start) : 0);
   if (!last) return { w: first, r: lo, change: 'new', why: m.inc ? L('Premier essai : charge légère, ajuste-la librement.', 'First try: a light load, adjust it freely.') : L('Premier essai : la qualité avant tout.', 'First try: quality comes first.') };
   const ref = last.sets.length ? last : [...list].reverse().find((e) => e.sets.length);
   const w = ref ? weightOf(ref.sets) : first, gap = daysBetween(last.day, day);
-  const cut = (k) => (m.inc ? Math.max(Math.min(w, m.min), Math.min(w - m.inc, roundTo(w * k, m.inc))) : 0), lighter = cut(0.9);
+  const cut = (k) => (m.inc ? Math.max(Math.min(w, m.min), Math.min(down(m, w), snap(m, w * k))) : 0), lighter = cut(0.9);
   if (last.hurt) return { w: lighter, r: lo, change: 'down', why: L('Il t’a fait mal la dernière fois : on reprend plus léger.', 'It hurt last time: restarting lighter.') };
   if (gap >= 60) return { w: cut(0.65), r: lo, change: 'down', why: L('Longue pause : on repart nettement plus léger.', 'A long break: restarting much lighter.') };
   if (gap >= 21) return { w: lighter, r: lo, change: 'down', why: L('Plus de trois semaines sans lui : on reprend plus léger.', 'Over three weeks without it: restarting lighter.') };
   if (state === 'ease' || state === 'flare') return last.ease ? { w, r: lo, change: 'hold', why: L('Toujours allégé, le temps que ton dos se calme.', 'Still lighter while your back settles.') } : { w: lighter, r: lo, change: 'down', why: L('Semaine allégée : un cran de moins partout.', 'Easy week: one notch less everywhere.') };
   if (hard && !m.step && last.sets.length) return buildTarget(m, list, last, w, state);
-  const q = quality(m, last);
-  if (q.struggled) return { w: m.inc ? Math.max(Math.min(w, m.min), w - m.inc) : 0, r: m.step && last.sets.length ? clamp(least(last), lo, hi) : lo, change: m.inc ? 'down' : 'hold', why: L('C’était dur la dernière fois : on retrouve un geste propre.', 'It was hard last time: getting clean form back.') };
+  // Fourchette large et séries avec de la réserve : deux répétitions à la fois, et une de moins suffit pour monter
+  const two = !!m.inc && !m.timed && hi - lo >= 7, peak = two ? hi - 1 : hi, q = quality({ ...m, reps: [lo, peak] }, last);
+  if (q.struggled) return { w: m.inc ? down(m, w) : 0, r: m.step && last.sets.length ? clamp(least(last), lo, hi) : lo, change: m.inc ? 'down' : 'hold', why: L('C’était dur la dernière fois : on retrouve un geste propre.', 'It was hard last time: getting clean form back.') };
   const min = least(last);
   if (state === 'hold') return { w, r: clamp(min, lo, hi), change: 'hold', why: L('Pareil que la dernière fois : on ne monte rien pour l’instant.', 'Same as last time: nothing goes up for now.') };
-  const r = clamp(min + stepOf(m), lo, hi);
-  if (m.inc && w < m.max && (q.top || isEasy(last))) return { w: Math.min(m.max, w + m.inc), r: m.step ? r : lo, change: 'up', why: q.top ? L('Tout est passé : on monte d’un cran.', 'All done: up one notch.') : L('C’était facile : on monte d’un cran.', 'That was easy: up one notch.') };
+  const r = clamp(min + (two ? 2 : stepOf(m)), lo, peak);
+  if (m.inc && w < m.max && (q.top || isEasy(last))) return { w: up(m, w), r: m.step ? r : landing(m, w, min, up(m, w)), change: 'up', why: q.top ? L('Tout est passé : on monte d’un cran.', 'All done: up one notch.') : L('C’était facile : on monte d’un cran.', 'That was easy: up one notch.') };
   if (q.top) return { w, r: hi, change: 'hold', why: L('Maîtrisé : ralentis le mouvement.', 'Mastered: slow the movement down.') };
-  return { w, r, change: r > min ? 'reps' : 'hold', why: r > min ? more(m) : L('Pareil que la dernière fois.', 'Same as last time.') };
+  return { w, r, change: r > min ? 'reps' : 'hold', why: r > min ? (r - min === 2 && two ? L('Deux répétitions de plus que la dernière fois.', 'Two more reps than last time.') : more(m)) : L('Pareil que la dernière fois.', 'Same as last time.') };
 }
 
 /** Gainage latéral : sur les pieds après trois séances propres à 35 s, retour aux genoux si ça fait mal deux fois. */
@@ -182,9 +188,20 @@ const END = {
 };
 const REST = 60, HOP = 15;
 
+/** Repos avant l'exercice suivant : court après le socle et après le tapis, où l'on n'est pas à bout. */
+export const restAfter = (it) => (it.fixed || move(it.id).step ? HOP : REST);
 const setSeconds = (m, r) => (m.timed ? r : r * (m.hold ? m.hold + 3 : 3.6)) * (m.sides ? 2 : 1) + (m.sides ? 5 : 0);
-const seconds = (it) => { const s = setSeconds(move(it.id), it.r); return (it.sets === 1 ? s + (it.fixed ? HOP : 35) : 35 + it.sets * (s + it.rest)) + (it.warm ? 60 : 0); };
-const minutes = (items) => Math.max(1, Math.round(items.reduce((a, it) => a + seconds(it), 0) / 60));
+/** Installation (rien à régler sans charge), séries, repos entre elles, puis le repos avant l'exercice suivant (sauf après le dernier). */
+const seconds = (it, last) => { const m = move(it.id), s = setSeconds(m, it.r); return it.fixed ? s + restAfter(it) : (m.inc ? 35 : 10) + it.sets * s + (it.sets - 1) * it.rest + (last ? 0 : restAfter(it)) + (it.warm ? 60 : 0); };
+const minutes = (items) => Math.max(1, Math.round(items.reduce((a, it, i) => a + seconds(it, i === items.length - 1), 0) / 60));
+
+const CAP = 36;
+/** Trop long : la fin cède ses tours, un par un, mais en garde toujours un, puis raccourcit ses tenues. Ni le socle ni le muscle ne bougent. */
+function fit(items) {
+  let out = items;
+  while (minutes(out) > CAP && out.some((it) => it.part === 'end' && it.sets > 1)) out = out.map((it) => (it.part === 'end' && it.sets > 1 ? { ...it, sets: it.sets - 1 } : it));
+  return minutes(out) <= CAP ? out : out.map((it) => { const m = move(it.id); return it.part === 'end' && m.timed && !m.step ? { ...it, r: Math.min(it.r, m.reps[0]) } : it; });
+}
 
 /** Le socle dos : quatre gestes, une série chacun. */
 function base(db, H, day, state) {
@@ -233,13 +250,42 @@ export function session(db, day) {
   };
   for (const id of WORK[letter]) { const want = id === 'hip_thrust' && canHinge(db, day) ? 'db_rdl' : id; add([want, ...insteadOf(want)], { sets, rest: REST, part: 'work' }); }
   for (const [id, n, rest = REST] of END[stage][letter]) add([id, ...insteadOf(id)], { sets: soft || light ? 1 : n, rest, part: 'end' });
-  return { type: 'strength', letter, stage, items, light, why, state, min: minutes(items) };
+  const fitted = fit(items);
+  return { type: 'strength', letter, stage, items: fitted, light, why, state, min: minutes(fitted) };
 }
 
 /** Pas le temps, ou pas la salle : le socle deux fois, au sol. */
 export function short(db, day) {
   const one = base(db, history(db), day, mood(db, day).state), items = [...one, ...one.map((it) => ({ ...it }))];
   return { type: 'care', items, min: minutes(items) };
+}
+
+// ------------------------------------------------------------
+// La grande marche du week-end
+// ------------------------------------------------------------
+
+const WALK = { from: 30, by: 10, ski: 60, steady: 45, slack: 5, gap: 21 };
+const longest = (db, monday) => Math.max(0, ...db.log.filter((w) => ['walk', 'hike', 'ski'].includes(w.kind) && dayKey(w.date) >= monday && dayKey(w.date) <= shift(monday, 6)).map((w) => w.min));
+
+/**
+ * { min, done } pour la semaine de `day`. Elle s'allonge après une semaine où elle a été faite et où
+ * le juge dit « go » ; elle repart du début après une crise ou trois semaines sans elle.
+ * Jusqu'à 60 min avant le ski, 45 ensuite, courte dans la dernière semaine avant la sortie.
+ */
+export function longWalk(db, day) {
+  const monday = (k) => dayKey(startOfWeek(fromKey(k))), now = monday(day), first = monday(db.since);
+  const plan = (m, level) => { const ski = skiPrep(db, shift(m, 5)); return ski?.taper ? { min: WALK.from, grow: false } : { min: Math.min(level, ski ? WALK.ski : WALK.steady), grow: true, top: ski ? WALK.ski : WALK.steady }; };
+  let level = WALK.from, last = first;
+  for (let m = first; m < now; m = shift(m, 7)) {
+    const end = shift(m, 6), p = plan(m, level);
+    if ((db.flares || []).some((x) => x.from <= end && x.to >= m)) { level = WALK.from; last = end; continue; }
+    if (longest(db, m) >= p.min - WALK.slack) {
+      last = end;
+      if (p.grow && judge(db, end).state === 'go') level = Math.min(p.top, p.min + WALK.by);
+    } else if (daysBetween(last, end) >= WALK.gap) level = WALK.from;
+  }
+  const { min } = plan(now, db.flare ? WALK.from : level);
+  return { min, done: longest(db, now) >= min - WALK.slack };
 }
 
 // ------------------------------------------------------------
@@ -291,7 +337,9 @@ export function today(db, day) {
   if (what === 'session') return { ...o, kind: 'session', plan: session(db, day) };
   // Un jour de repos sans séance la veille : avancer celle de la semaine reste possible
   const week = (k) => dayKey(startOfWeek(fromKey(k)));
-  return { ...o, kind: what, walk: dow(day) >= 5 ? 30 : 15, early: what === 'rest' && !(last && daysBetween(last, day) < 2) && !!next && week(next) === week(day) };
+  // Le week-end, la grande marche tant qu'elle n'est pas faite ; les autres jours de repos, la moitié
+  const lw = longWalk(db, day), long = what === 'rest' && dow(day) >= 5 && !lw.done;
+  return { ...o, kind: what, long, walk: long ? lw.min : Math.round(lw.min / 10) * 5, early: what === 'rest' && !(last && daysBetween(last, day) < 2) && !!next && week(next) === week(day) };
 }
 
 export function weekStats(db, day) {

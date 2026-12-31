@@ -60,6 +60,7 @@ const P = {
   send: '<path d="M4 12l16-8-6 16-2.5-6.5z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  edit: '<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z"/>',
   minus: '<path d="M5 12h14"/>',
   leaf: '<path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15"/><path d="M5 19l7-7"/>',
   scale: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 10a4.5 4.5 0 017 0M12 11.5l1.8-2.5"/>',

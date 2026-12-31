@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judge, targetFor, history, isOut, sideRung, session, short, stand, due, today, stageOf, skiPrep, nextSession, letterOf, flareStep, pastFlares, protein, weekStats } from '../js/engine.js';
+import { judge, targetFor, history, isOut, sideRung, session, short, stand, due, today, stageOf, skiPrep, nextSession, letterOf, flareStep, pastFlares, protein, weekStats, longWalk } from '../js/engine.js';
 import { anchorLoads, route, stones, marksOf, markName, markShort, movesFor } from '../js/route.js';
-import { MOVE_IDS, move, insteadOf, SIDE, PARTS, KIND_IDS, kindName } from '../js/moves.js';
+import { MOVE_IDS, move, insteadOf, SIDE, PARTS, KIND_IDS, kindName, RACK } from '../js/moves.js';
 import { clean, fromOld } from '../js/store.js';
 import { hasGuide, guide, figOf } from '../js/guides.js';
 import { frameAt, poseAt } from '../js/figures.js';
@@ -43,6 +43,49 @@ test('muscle stage: hard sets count as good sets, only the reps decide', () => {
   assert.deepEqual(next([s(5, 80, 10), s(7, 80, 11), s(10, 80, 11)]), [80, 12, 'reps']);
   assert.equal(next([s(10, 80, 12)], 'ease')[2], 'down');
   assert.deepEqual(next([lift(10, sets('suitcase_carry', 2, 20, 30, 'hard'))], 'go', 'suitcase_carry'), [20, 35, 'reps']);
+});
+
+test('dumbbells: the load follows the rack, odd loads included, and the jump never throws you straight back down', () => {
+  const at = (id, w, r, feel = 'hard') => { const db = DB({ log: [lift(10, sets(id, 3, w, r, feel))] }); return targetFor(db, history(db), id, 'go', D(14), true); };
+  for (const id of MOVE_IDS.map(move).filter((m) => m.db && !m.timed).map((m) => m.id)) {
+    const m = move(id), hi = m.reps[1];
+    for (const w of RACK.filter((x) => x >= 10 && x < m.max)) {
+      const t = at(id, w, hi), real = Math.floor(((w * (1 + hi / 30)) / t.w - 1) * 30); // Epley
+      assert.ok(RACK.includes(t.w) && t.change === 'up', `${id} ${w}`);
+      assert.notEqual(at(id, t.w, real).change, 'down', `${id} ${w} > ${t.w} : ${real} répétitions`);
+    }
+  }
+  assert.deepEqual([[13, 15], [13, 5], [12, 5], [9, 15]].map(([w, r]) => at('seated_db_ohp', w, r).w), [14, 12, 10, 10]);
+  assert.deepEqual([[13, 15], [13, 5]].map(([w, r]) => at('goblet_squat', w, r).w), [16, 10]);
+  // Une série corrigée à 8 sur 12 ne fait pas monter la charge
+  assert.deepEqual([at('leg_press', 100, 12).w, at('leg_press', 100, 8).w], [105, 100]);
+});
+
+test('easy stages: a wide range climbs two reps at a time, one in the muscle stage', () => {
+  const at = (hard, r) => { const db = DB({ log: [lift(1, sets('goblet_squat', 2, 10, r))] }); return targetFor(db, history(db), 'goblet_squat', 'go', D(3), hard).r; };
+  assert.deepEqual([at(false, 8), at(false, 12), at(true, 8), at(true, 14)], [10, 14, 9, 15]);
+  assert.equal(at(false, 14), 8); // haltère suivant
+});
+
+test('the long walk: grows when done, holds after a missed or bad week, short before the ski, restarts after a break', () => {
+  const trip = { date: D(33) }, w = (n, min, kind = 'walk') => go(n, kind, min), min = (db, n) => longWalk({ day: D(n), ...db }, D(n)).min;
+  const four = [w(5, 30), w(12, 40), w(19, 50)];
+  assert.deepEqual([5, 12, 19, 26, 40].map((n) => min(DB({ trip, log: four }), n)), [30, 40, 50, 30, 45]);
+  assert.deepEqual([5, 12, 19, 26].map((n) => min(DB({ trip: { date: D(40) }, log: four }), n)), [30, 40, 50, 60]);
+  assert.deepEqual([12, 19, 26].map((n) => min(DB({ log: four }), n)), [40, 45, 45]); // sans ski : 45
+  assert.equal(min(DB({ trip, log: [w(5, 30)] }), 19), 40); // semaine sautée
+  assert.equal(min(DB({ trip, log: [w(5, 20)] }), 12), 30); // trop courte
+  assert.equal(min(DB({ trip, log: [w(5, 30)], days: days({ 5: 2, 6: 2 }) }), 12), 30);
+  assert.equal(min(DB({ log: [w(5, 30)] }), 5 + 28), 30); // trois semaines sans elle
+  assert.equal(min(DB({ log: four, flares: [{ from: D(15), to: D(17) }] }), 26), 30);
+  assert.equal(longWalk(DB({ log: [w(2, 120, 'hike')] }), D(5)).done, true);
+  // La séance due passe devant ; le lendemain, la marche
+  const db = DB({ train: [0, 2, 5], log: [lift(0), lift(2)] });
+  assert.equal(today(db, D(5)).kind, 'session');
+  db.log.push(lift(5));
+  assert.deepEqual([today(db, D(6)).long, today(db, D(6)).walk], [true, 30]);
+  db.log.push(w(6, 31));
+  assert.deepEqual([today(db, D(6)).long, today(db, D(6)).walk], [false, 15]);
 });
 
 test('treadmill: two more minutes up to twelve, then half a point of slope', () => {
@@ -141,7 +184,7 @@ test('ski: a lesson taken early is not the outing; going a day early is', () => 
   assert.ok(stones(eve).ski && stageOf(eve, D(33)) === 'core');
   assert.equal(due(eve, D(33)), 'after');
   // Dernière semaine : même un remplaçant ne monte pas
-  const db = DB({ trip, log: [lift(20, sets('goblet_squat', 2, 10, 12))] });
+  const db = DB({ trip, log: [lift(20, sets('goblet_squat', 2, 10, 15))] });
   assert.equal(stand(db, D(28), 'leg_press', ['leg_press']).w, 10);
   assert.equal(stand({ ...db, trip: null }, D(28), 'leg_press', ['leg_press']).w, 12);
 });
@@ -167,12 +210,16 @@ test('flare: steps follow the answers, and the plan stays gentle', () => {
   assert.deepEqual(pastFlares(DB({ flares: [{ from: D(0), to: D(4) }], days: days({ 20: 2, 21: 2, 23: 2, 40: 2 }) })), [4, 4]);
 });
 
-test('stones: proven by the log, refused if the back paid for it, counted whatever the next day', () => {
-  const carry = [lift(3, sets('suitcase_carry', 2, 12, 30))];
-  assert.ok(stones(DB({ log: carry })).carry12);
-  assert.ok(!stones(DB({ log: carry, days: days({ 4: 2 }) })).carry12);
-  assert.ok(stones(DB({ log: carry, days: days({ 4: 1 }) })).carry12);
-  assert.ok(!stones(DB({ log: [lift(3, sets('suitcase_carry', 2, 12, 20))] })).carry12);
+test('stones: laid once the next answer is in, refused if the back paid for it; sessions count at once', () => {
+  const carry = [lift(3, sets('suitcase_carry', 2, 12, 30))], at = (n, d = {}) => { const db = DB({ log: carry, days: days(d), day: D(n) }); return [!!stones(db).carry12, route(db).marks.find((m) => m.id === 'carry12').wait]; };
+  assert.deepEqual([at(3), at(4), at(5)], [[false, D(3)], [false, D(3)], [false, D(3)]]);
+  assert.deepEqual([at(4, { 4: 0 }), at(4, { 4: 1 }), at(4, { 4: 2 })], [[true, null], [true, null], [false, null]]);
+  assert.deepEqual([at(5, { 5: 0 }), at(5, { 5: 2 }), at(6)], [[true, null], [false, null], [true, null]]); // le premier jour qui répond décide ; sinon, le troisième
+  assert.equal(at(5, { 4: 0, 5: 2 })[0], true);
+  // Ce qui attend n'est plus « à viser »
+  const db = DB({ log: carry, day: D(3), own: { sess3: D(0), side25: D(0), goblet_squat_14: D(0) } });
+  assert.notEqual(route(db).next.id, 'carry12');
+  assert.ok(!stones(DB({ log: [lift(3, sets('suitcase_carry', 2, 12, 20))], day: D(9) })).carry12);
   assert.equal(stones(DB({ own: { carry16: D(1) } })).carry16.own, true);
   const three = [lift(0), lift(2), { ...lift(2), id: 'bis' }, lift(4)];
   assert.ok(stones(DB({ log: three, days: days({ 5: 2 }) })).sess3);

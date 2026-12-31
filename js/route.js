@@ -5,7 +5,7 @@
 
 import { T, L, resolve } from './i18n.js';
 import { dayKey, fromKey, addDays } from './lib.js';
-import { move } from './moves.js';
+import { move, snap } from './moves.js';
 
 const shift = (k, n) => dayKey(addDays(fromKey(k), n));
 
@@ -13,7 +13,7 @@ const shift = (k, n) => dayKey(addDays(fromKey(k), n));
 const sess = (v) => ({ id: `sess${v}`, dim: 'sess', v });
 const side = (v) => ({ id: `side${v}`, dim: 'side', v });
 const carry = (v) => ({ id: `carry${v}`, dim: 'carry', v });
-/** Charge visée : une part du poids du corps, arrondie au cran de la machine. */
+/** Charge visée : une part du poids du corps, arrondie au cran de la machine ou à l'haltère le plus proche. */
 const load = (move, part) => ({ id: `${move}_${Math.round(part * 100)}`, dim: 'load', move, part });
 
 const STAGE = {
@@ -30,7 +30,7 @@ export function marksOf(db) {
   // Poids de référence figé : prendre du muscle ne doit pas faire reculer les repères
   const bw = db.base?.bw || db.bw || 75, trip = db.trip && !db.trip.done ? db.trip : null;
   return STAGES.flatMap((stage) => STAGE[stage].marks.map((m) => ({ ...m, stage })))
-    .map((m) => { if (m.dim !== 'load') return m; const x = move(m.move); return { ...m, v: Math.min(x.max, Math.max(x.min, Math.round((bw * m.part) / x.inc) * x.inc)) }; })
+    .map((m) => { if (m.dim !== 'load') return m; return { ...m, v: snap(move(m.move), bw * m.part) }; })
     .filter((m) => (m.dim === 'ski' ? trip || proof(db, m) : m.dim === 'slope' ? (trip && dayOf(db) <= trip.date) || db.own?.[m.id] || proof(db, m) : true));
 }
 
@@ -80,8 +80,14 @@ function worth(m, w, rank, db) {
 }
 const UNIT = { side: 's', slope: '%', carry: 'kg', lift: 'kg', load: 'kg' };
 
-/** Le dos a-t-il encaissé cette journée ? Faux seulement s'il a empêché de faire quelque chose juste après. */
-export const held = (db, day) => ![1, 2].some((n) => db.days[shift(day, n)]?.f === 2 && (n === 1 || db.days[shift(day, 1)] == null));
+/**
+ * Le dos a-t-il encaissé cette journée ? 'yes', 'no', ou 'wait' tant qu'on ne sait pas.
+ * La première réponse des deux jours suivants décide ; sans réponse, c'est oui le troisième jour.
+ */
+export function held(db, day) {
+  const f = [1, 2].map((n) => db.days[shift(day, n)]?.f).find((x) => x != null);
+  return f != null ? (f === 2 ? 'no' : 'yes') : dayOf(db) >= shift(day, 3) ? 'yes' : 'wait';
+}
 
 /** Le programme repart de zéro à `since` : les anciennes séances restent au carnet sans poser de pierre. */
 const mine = (db) => db.log.filter((w) => dayKey(w.date) >= (db.since || '')).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -89,21 +95,30 @@ function ranker(log) {
   const days = [...new Set(log.filter((w) => w.kind === 'strength').map((w) => dayKey(w.date)))]; // une séance par jour au plus
   return (w) => days.indexOf(dayKey(w.date)) + 1;
 }
-/** La première séance qui prouve ce repère. Un compte de séances ne dépend pas du lendemain. */
+/** La première séance qui prouve ce repère, sinon la première qui attend le lendemain ({ w, wait }). Un compte de séances ne dépend pas du lendemain. */
 function proof(db, m, log = mine(db), rank = ranker(log)) {
-  return log.find((w) => worth(m, w, rank, db) >= m.v && (['sess', 'ski'].includes(m.dim) || held(db, dayKey(w.date))));
+  let wait = null;
+  for (const w of log) {
+    if (worth(m, w, rank, db) < m.v) continue;
+    const h = ['sess', 'ski'].includes(m.dim) ? 'yes' : held(db, dayKey(w.date));
+    if (h === 'yes') return { w, wait: false };
+    if (h === 'wait' && !wait) wait = { w, wait: true };
+  }
+  return wait;
 }
 
-/** { idRepère: { day, own? } } : prouvé par le carnet, ou déclaré à la main. */
-export function stones(db) {
+/** { idRepère: { day, own?, wait? } } : prouvé par le carnet, déclaré à la main, ou fait mais à confirmer (wait). */
+function marked(db) {
   const out = {}, log = mine(db), rank = ranker(log);
   for (const m of marksOf(db)) {
     if (db.own?.[m.id]) { out[m.id] = { day: db.own[m.id], own: true }; continue; }
-    const w = proof(db, m, log, rank);
-    if (w) out[m.id] = { day: dayKey(w.date) };
+    const p = proof(db, m, log, rank);
+    if (p) out[m.id] = { day: dayKey(p.w.date), ...(p.wait ? { wait: true } : {}) };
   }
   return out;
 }
+/** Les pierres posées : celles que le lendemain a confirmées. */
+export const stones = (db) => Object.fromEntries(Object.entries(marked(db)).filter(([, x]) => !x.wait));
 
 /** Meilleure valeur connue pour un repère, avec son texte. */
 export function bestOf(db, m) {
@@ -111,14 +126,14 @@ export function bestOf(db, m) {
   return { v, part: m.v ? Math.min(1, v / m.v) : 0, text: v && m.dim !== 'ski' ? `${m.move && move(m.move).pair ? '2 × ' : ''}${String(m.dim === 'lift' ? 2 * v : v).replace('.', L(',', '.'))} ${UNIT[m.dim] || ''}`.trim() : '' };
 }
 
-/** Repères dans l'ordre, avec ce qui est posé et le prochain à viser. */
+/** Repères dans l'ordre : `got` posé, `wait` le jour où il a été fait s'il reste à confirmer. Le prochain à viser saute ceux qui attendent. */
 export function route(db) {
-  const got = stones(db), marks = marksOf(db).map((m) => ({ ...m, name: markName(m), got: got[m.id] || null }));
-  return { marks, next: marks.find((m) => !m.got) || null, laid: marks.filter((m) => m.got).length, total: marks.length };
+  const all = marked(db), marks = marksOf(db).map((m) => { const x = all[m.id]; return { ...m, name: markName(m), got: x && !x.wait ? x : null, wait: x?.wait ? x.day : null }; });
+  return { marks, next: marks.find((m) => !m.got && !m.wait) || marks.find((m) => !m.got) || null, laid: marks.filter((m) => m.got).length, total: marks.length };
 }
 
 /** Les repères de charge suivent le poids du corps tant qu'aucun n'est posé ; ensuite ils ne bougent plus. */
 export function anchorLoads(db) {
-  const got = stones(db);
+  const got = marked(db);
   if (!marksOf(db).some((m) => m.dim === 'load' && got[m.id])) db.base = { bw: db.bw };
 }

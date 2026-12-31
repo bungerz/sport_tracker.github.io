@@ -26,7 +26,7 @@ export function todayView() {
   const rt = route(S), next = rt.next, best = next && bestOf(S, next), ski = skiPrep(S, S.day);
   const title = S.stop ? L('On s’arrête un moment', 'We stop for a while') : S.flare ? L('Au refuge, le temps que ça passe', 'At the hut until it settles') : next ? next.name : L('Tu y es arrivé', 'You made it');
   const sub = S.stop ? L('D’abord un avis, ensuite le sentier', 'Advice first, then the trail') : S.flare ? L(`Palier ${Math.min(3, flareStep(S, S.day))} sur 3`, `Stage ${Math.min(3, flareStep(S, S.day))} of 3`)
-    : ski ? (ski.left ? L(`Prochaine pierre. Ski dans ${plural(ski.left, 'jour', 'jours')}`, `Next stone. Skiing in ${plural(ski.left, 'day', 'days')}`) : L('C’est aujourd’hui', 'It’s today')) : !next ? L('Continue, ça se garde en bougeant', 'Keep going, you keep it by moving') : best.v ? L(`Prochaine pierre. Ton meilleur : ${best.text}`, `Next stone. Your best: ${best.text}`) : L('Prochaine pierre', 'Next stone');
+    : ski ? (ski.left ? L(`Prochaine pierre. Ski dans ${plural(ski.left, 'jour', 'jours')}`, `Next stone. Skiing in ${plural(ski.left, 'day', 'days')}`) : L('C’est aujourd’hui', 'It’s today')) : !next ? L('Continue, ça se garde en bougeant', 'Keep going, you keep it by moving') : next.wait ? L('Fait. À confirmer à ta prochaine réponse', 'Done. To be confirmed by your next answer') : best.v ? L(`Prochaine pierre. Ton meilleur : ${best.text}`, `Next stone. Your best: ${best.text}`) : L('Prochaine pierre', 'Next stone');
   return html`<main class="page today">
     <section class="hero">${mapView(S, rt, 'hero')}
       <header><p>${fmtLong(fromKey(S.day))}</p><button class="ib solid" data-act="sheet" data-v="settings" aria-label="${L('Réglages', 'Settings')}">${icon('gear')}</button></header>
@@ -73,6 +73,7 @@ function flareCard(t) {
 const thumbs = (items) => html`<ul class="moves">${items.map((it) => { const m = move(it.id); return html`<li><button data-act="sheet" data-v="guide|${it.id}">${figure(it.id, 'b', true)}<b>${m.name}</b><span>${doseText(it)}${it.w ? html`<br>${loadText(m, it.w)}` : ''}</span></button></li>`; })}</ul>`;
 const head = (title, dose = '') => html`<header><h2>${title}</h2>${dose ? html`<span>${dose}</span>` : ''}</header>`;
 const walkBtn = (min) => html`<button class="btn wide" data-act="walk" data-v="${min}">${L(`Marcher ${min} min, si tu veux`, `Walk ${min} min, if you like`)}</button>`;
+const early = () => html`<button class="link" data-act="start">${L('Avancer la séance à ce soir', 'Do the session tonight instead')}</button>`;
 const SKI_TIPS = () => [
   L('Deux fois 45 minutes, avec une vraie pause au milieu.', 'Two times 45 minutes, with a proper break in between.'),
   L('Reste sur une piste verte, dans les traces. Une heure de cours fait gagner beaucoup.', 'Stay on an easy trail, in the tracks. One hour with an instructor helps a lot.'),
@@ -81,15 +82,23 @@ const SKI_TIPS = () => [
   L('Arrête-toi avant d’être vidé : on se fait mal fatigué.', 'Stop before you are drained: people get hurt when tired.')];
 const tips = () => html`<ul class="cues">${SKI_TIPS().map((x) => html`<li>${x}</li>`)}</ul>`;
 
+/** Un repère atteint aujourd'hui : la pierre attend la réponse de demain. */
+function waitText() {
+  const ms = route(S).marks.filter((m) => m.wait === S.day);
+  return ms.length ? html`<p class="fine">${L('À confirmer demain : ', 'To be confirmed tomorrow: ')}${ms.map((m) => m.name).join(', ')}. ${L('La pierre se pose si ton dos ne t’arrête pas.', 'The stone is laid if your back doesn’t stop you.')}</p>` : '';
+}
+
 function dayCard(t) {
   const nextText = t.next ? L(`Prochaine séance : ${dayName(t.next)}.`, `Next session: ${dayName(t.next)}.`) : '';
   if (t.kind === 'flare') return html`${flareCard(t)}${flareStep(S, S.day) >= 4 ? '' : flareDay(t)}`;
   if (t.kind === 'session') return sessionCard(t.plan);
-  if (t.kind === 'done') return card('day', html`${head(L('C’est fait', 'Done for today'), t.w.min ? `${t.w.min} min` : '')}<p>${t.w.kind === 'care' ? L('Le socle est tenu. La séance complète glisse.', 'The base is kept up. The full session slides.') : t.w.kind === 'ski' ? L('Belle sortie. Demain, repos ou marche douce.', 'Nice outing. Tomorrow, rest or an easy walk.') : L('Le muscle se construit pendant le repos.', 'Muscle is built while you rest.')} ${nextText}</p>`);
+  if (t.kind === 'done') return card('day', html`${head(L('C’est fait', 'Done for today'), t.w.min ? `${t.w.min} min` : '')}<p>${t.w.kind === 'care' ? L('Le socle est tenu. La séance complète glisse.', 'The base is kept up. The full session slides.') : t.w.kind === 'ski' ? L('Belle sortie. Demain, repos ou marche douce.', 'Nice outing. Tomorrow, rest or an easy walk.') : L('Le muscle se construit pendant le repos.', 'Muscle is built while you rest.')} ${nextText}</p>${waitText()}`);
   if (t.kind === 'fresh') return card('day', html`${head(L('Repos avant le ski', 'Rest before skiing'))}<p>${L('Arrive avec des jambes fraîches. Une petite marche si tu veux, rien d’autre.', 'Arrive with fresh legs. A short walk if you like, nothing else.')}</p>${t.walked ? '' : walkBtn(15)}<h3>${L('Le jour J', 'On the day')}</h3>${tips()}`);
   if (t.kind === 'ski') return card('day', html`${head(L('Bonne sortie', 'Enjoy your outing'))}${tips()}<button class="go" data-act="log" data-v="ski|90">${L('Noter ma sortie', 'Log my outing')}</button>`);
+  if (t.long) return card('day', html`${head(L('La grande marche', 'The long walk'), `${t.walk} min`)}<p>${L('Une fois ce week-end, à une allure où tu peux encore parler.', 'Once this weekend, at a pace where you can still talk.')} ${nextText}</p>
+    ${t.walked ? html`<p class="fine">${L(`Marche notée : ${t.walked} min.`, `Walk logged: ${t.walked} min.`)}</p>` : ''}<button class="go" data-act="walk" data-v="${t.walk}">${L('Partir', 'Set off')}</button>${t.early ? early() : ''}`);
   return card('day', html`${head(L('Repos', 'Rest'))}<p>${t.kind === 'after' ? L('Lendemain de ski : laisse les jambes et le dos récupérer.', 'The day after skiing: let your legs and back recover.') : ''} ${nextText}</p>
-    ${t.walked ? html`<p class="fine">${L(`Marche notée : ${t.walked} min.`, `Walk logged: ${t.walked} min.`)}</p>` : walkBtn(t.walk)}${t.early ? html`<button class="link" data-act="start">${L('Avancer la séance à ce soir', 'Do the session tonight instead')}</button>` : ''}`);
+    ${t.walked ? html`<p class="fine">${L(`Marche notée : ${t.walked} min.`, `Walk logged: ${t.walked} min.`)}</p>` : walkBtn(t.walk)}${t.early ? early() : ''}`);
 }
 
 function sessionCard(p) {
@@ -145,7 +154,7 @@ export function routeView() {
     ${stagesCard()}
     <section><h2>${L('Ton cairn', 'Your cairn')}</h2><p class="fine">${n ? L(`${plural(n, 'pierre posée', 'pierres posées')} sur ${rt.total}.`, `${plural(n, 'stone laid', 'stones laid')} out of ${rt.total}.`) : L('Chaque chose que ton corps sait faire devient une pierre.', 'Each thing your body can do becomes a stone.')}</p>
       ${n ? html`<ol class="stack">${done.map((m, i) => html`<li style="--w:${Math.round(58 + (42 * (i + 1)) / n)}%"><button data-act="mark" data-v="${m.id}"><b>${m.name}</b><span>${fmtShort(fromKey(m.got.day))}</span></button></li>`)}</ol>` : ''}
-      ${todo.length ? html`<h3>${L('À poser', 'Still to lay')}</h3><ul class="rows">${todo.map((m) => html`<li><button data-act="mark" data-v="${m.id}"><b>${m.name}</b><span>${bestOf(S, m).text}</span>${icon('right')}</button></li>`)}</ul>` : ''}</section>
+      ${todo.length ? html`<h3>${L('À poser', 'Still to lay')}</h3><ul class="rows">${todo.map((m) => html`<li><button data-act="mark" data-v="${m.id}"><b>${m.name}</b><span>${m.wait ? L('à confirmer', 'to be confirmed') : bestOf(S, m).text}</span>${icon('right')}</button></li>`)}</ul>` : ''}</section>
     <section><h2>${L('Manger', 'Eating')}</h2><button class="btn wide" data-act="sheet" data-v="food">${L(`Protéines : environ ${protein(S)} g par jour`, `Protein: about ${protein(S)} g a day`)}</button></section>
     ${backSection(past)}
     <section><h2>${L('Carnet', 'Log')}</h2>${log.length ? entryList(log) : html`<p class="fine">${L('Rien encore.', 'Nothing yet.')}</p>`}<div class="row two"><button class="btn" data-act="log" data-v="walk|30">${L('Ajouter', 'Add')}</button>${S.log.length > 6 ? html`<button class="btn" data-act="sheet" data-v="history">${L('Tout voir', 'See all')}</button>` : ''}</div></section></main>`;
@@ -247,7 +256,7 @@ function markSheet({ id }) {
   if (!m) return ['', ''];
   const b = bestOf(S, m), g = m.got, ids = movesFor(m);
   const how = { sess: L('Une par jour au plus. Dix minutes à la maison gardent le rythme, sans compter ici.', 'One a day at most. Ten minutes at home keep the rhythm but don’t count here.'), side: L('Une tenue de chaque côté, sur les genoux ou les pieds.', 'One hold on each side, on knees or feet.'), slope: L('Le bloc entier de 12 minutes, en fin de séance.', 'The full 12-minute block, at the end of a session.'), ski: L('Note ta sortie le jour même ou après.', 'Log your outing on the day or after.'), carry: L('30 secondes de marche par côté, en séance.', '30 seconds of walking per side, in a session.'), lift: L('8 répétitions de soulevé de terre roumain, la moitié dans chaque main. Montre d’abord le geste à un kiné.', '8 Romanian deadlifts, half in each hand. Show the move to a physio first.'), load: L('8 répétitions propres avec cette charge.', '8 clean reps with this load.') }[m.dim];
-  return [m.name, html`${g ? html`<p class="lead">${g.own ? L('Déclaré par toi le ', 'Declared by you on ') : L('Prouvé le ', 'Proven on ')}${fmtShort(fromKey(g.day))}.</p>` : html`<p class="lead">${how}</p><div class="meter"><i style="width:${Math.round(b.part * 100)}%"></i></div><p class="fine">${b.v ? L(`Ton meilleur : ${b.text}.`, `Your best: ${b.text}.`) : L('Pas encore essayé.', 'Not tried yet.')} ${['sess', 'ski'].includes(m.dim) ? '' : L('La pierre se pose si ton dos ne t’a pas arrêté le lendemain.', 'The stone is laid if your back didn’t stop you the next day.')}</p>`}
+  return [m.name, html`${g ? html`<p class="lead">${g.own ? L('Déclaré par toi le ', 'Declared by you on ') : L('Prouvé le ', 'Proven on ')}${fmtShort(fromKey(g.day))}.</p>` : html`<p class="lead">${m.wait ? L(`Fait le ${fmtShort(fromKey(m.wait))}. La pierre se pose à ta prochaine réponse, si ton dos ne t’a pas arrêté.`, `Done on ${fmtShort(fromKey(m.wait))}. The stone is laid with your next answer, if your back didn’t stop you.`) : how}</p><div class="meter"><i style="width:${Math.round(b.part * 100)}%"></i></div><p class="fine">${b.v ? L(`Ton meilleur : ${b.text}.`, `Your best: ${b.text}.`) : L('Pas encore essayé.', 'Not tried yet.')} ${m.wait || ['sess', 'ski'].includes(m.dim) ? '' : L('La pierre se pose si ton dos ne t’a pas arrêté le lendemain.', 'The stone is laid if your back didn’t stop you the next day.')}</p>`}
     ${ids.length ? html`<ul class="moves">${ids.map((x) => html`<li><button data-act="sheet" data-v="guide|${x}">${figure(x, 'b', true)}<b>${move(x).name}</b></button></li>`)}</ul>` : ''}
     ${['sess', 'ski'].includes(m.dim) || (g && !g.own) ? '' : html`<button class="btn wide" data-act="own" data-v="${m.id}">${g ? L('Finalement, non', 'Actually, no') : L('Je sais déjà le faire', 'I can already do this')}</button>`}`];
 }

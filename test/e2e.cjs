@@ -11,6 +11,7 @@ const server = http.createServer((q, r) => {
 });
 
 const NOW = new Date(2027, 0, 4, 18); // lundi 4 janvier 2027, 18 h
+const SAT = new Date(2027, 0, 9, 10); // samedi, 10 h
 const iso = (n, h = 19) => { const d = new Date(NOW); d.setDate(d.getDate() + n); d.setHours(h); return d.toISOString(); };
 const key = (n) => { const d = new Date(NOW); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const DB = (x = {}) => ({ v: 2, ready: true, since: key(0), train: [0, 2, 4], trip: { date: key(33) }, bw: 70, log: [], days: {}, seen: {}, set: { voice: true, count: true }, ...x });
@@ -188,7 +189,7 @@ const tests = {
     assert.match(await page.textContent('.day'), /21 min/);
   },
 
-  async 'a stone is laid, and taken back when the back pays for it'({ page, jump, run }) {
+  async 'a stone waits for the next answer: laid when the back is fine, not when it paid for it'({ page, jump, run }) {
     await page.click(START);
     await page.click('[data-act="r:skip"]');
     assert.match(await page.textContent('.r-body h1'), /Gainage latéral/);
@@ -197,16 +198,50 @@ const tests = {
     await run(70);
     await page.click('[data-act="r:quit"]');
     await page.click('[data-act="r:save"]');
-    assert.match(await page.textContent('.sheet.stone'), /Gainage latéral 25 s/);
-    await page.click('.sheet .go');
+    assert.equal(await page.locator('.sheet.stone').count(), 0); // rien ce soir
     await page.click('[data-act=tab][data-v=route]');
-    assert.equal(await page.locator('.stack li').count(), 1);
+    assert.equal(await page.locator('.stack li').count(), 0);
+    assert.match(await page.textContent('.rows [data-v=side25]'), /à confirmer/);
+    await page.click('.rows [data-v=side25]');
+    assert.match(await page.textContent('.sheet.mark'), /prochaine réponse/);
+    await page.click('.sheet header .ib');
     await jump(24 * 3600);
     await page.reload();
-    await page.click('[data-act=answer][data-v="2"]');
+    await page.click('[data-act=answer][data-v="0"]');
+    assert.match(await page.textContent('.sheet.stone'), /Gainage latéral 25 s/);
+    await page.click('.sheet .go');
+    await page.click('.said');
+    await page.click('.sheet [data-act=answer][data-v="2"]');
     await page.click('[data-act=after][data-v=day]');
     await page.click('[data-act=tab][data-v=route]');
     assert.equal(await page.locator('.stack li').count(), 0);
+  },
+
+  async 'reps really done: corrected during the rest, and at the end'({ page, db, run }) {
+    await page.click(START);
+    await skipTo(page, 'Presse à cuisses');
+    await page.click('[data-act="r:go"]');
+    for (let i = 0; i < 12 && !(await page.locator('.run.rest').count()); i++) await run(5);
+    assert.match(await page.textContent('.steppers'), /10\s*répétitions faites/);
+    for (let i = 0; i < 3; i++) await page.click('[data-act="r:got"][data-v="0|-1"]');
+    for (let i = 0; i < 40 && !(await page.locator('.run.ready').count()); i++) await run(5);
+    await page.click('[data-act="r:quit"]');
+    assert.match(await page.textContent('.recap .fix'), /7 · 10/);
+    await page.click('.recap .fix');
+    await page.click('[data-act="r:got"][data-v="1|-1"]');
+    await page.click('[data-act="r:save"]');
+    assert.deepEqual((await db()).log[0].sets.map((s) => s.r), [7, 9]);
+  },
+
+  async 'weekend: the long walk is the thing to do, until it is done'({ page, db, jump, run }) {
+    assert.match(await page.textContent('.day'), /La grande marche/);
+    await page.click('.day .go');
+    await jump(31 * 60);
+    await run(1);
+    await page.click('[data-act="r:end"]');
+    await page.click('[data-act="r:save"]');
+    assert.deepEqual((await db()).log.map((w) => [w.kind, w.min]), [['walk', 31]]);
+    assert.equal(await page.locator('.day .go').count(), 0);
   },
 
   async 'ski: rest before, tips on the day, the outing ends the stage'({ page, db }) {
@@ -403,6 +438,7 @@ const tests = {
 
 const ALL = 'sess3 side25 sess12 goblet_squat_14 carry12 lat_pulldown_65 sess24 sess36 leg_press_120 incline_db_bench_press_25 lat_pulldown_90 lift12 sess60 leg_press_160 sess100'.split(' ');
 const SEEDS = {
+  'weekend: the long walk is the thing to do, until it is done': { db: DB({ since: key(5) }) },
   'three questions, then everything is still there after a reload': null,
   'small phone: the three questions fit': null,
   'rest day: one card, an optional walk that runs with the screen off': { db: DB({ log: [{ id: 'y', date: iso(-1), kind: 'strength', min: 33, sets: [] }], since: key(-7) }) },
@@ -422,8 +458,9 @@ async function one(browser, name, fn, url) {
   page.on('console', (m) => { if (m.type() === 'error' && !/vibrate|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   page.on('dialog', (d) => d.accept());
   page.setDefaultTimeout(5000);
-  let t = NOW.getTime();
-  if (!real) await page.clock.install({ time: NOW });
+  const start = name.startsWith('weekend') ? SAT : NOW;
+  let t = start.getTime();
+  if (!real) await page.clock.install({ time: start });
   const seed = name in SEEDS ? SEEDS[name] : { db: DB() };
   await page.addInitScript((s) => {
     if (s && !sessionStorage.seeded) { sessionStorage.seeded = 1; if (s.db) localStorage.setItem('cairn_v1', JSON.stringify(s.db)); for (const k in s.old || {}) localStorage.setItem(k, JSON.stringify(s.old[k])); }

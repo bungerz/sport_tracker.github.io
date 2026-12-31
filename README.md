@@ -23,6 +23,9 @@ Chaque séance a la même forme :
 - **Une question par jour** : « ton dos t'a empêché de faire quelque chose ? » (non, un peu, oui). Un mauvais jour suspend les hausses, deux en une semaine allègent la suite.
 - **Une séance ratée glisse** au lendemain, sans jamais deux soirs de suite et sans rien à rattraper.
 - **Pas le temps** : dix minutes de socle à la maison.
+- **Les répétitions vraiment faites** se corrigent pendant le repos ou à la fin : la charge ne monte que sur du vrai.
+- **Une pierre attend le lendemain** : elle se pose si le dos n'a pas arrêté la personne.
+- **Une grande marche le week-end**, de 30 à 60 minutes avant le ski, 45 ensuite. Les autres jours de repos, une petite marche si on veut.
 - **Un exercice qui fait mal deux fois** est remplacé pendant six semaines.
 - **Avant le ski** : une dernière semaine légère, puis deux jours de repos.
 - **Une crise** : un plan en trois paliers, franchis selon les réponses et non selon le calendrier.
@@ -48,6 +51,8 @@ Modules JavaScript natifs, sans dépendance ni compilation.
 | `js/calendar.js` | Fichier calendrier |
 
 Les données de la version précédente (`health_os_*`) sont copiées au premier lancement et ne sont pas modifiées.
+
+Les haltères de la salle sont supposés aller de 1 en 1 kg jusqu'à 10, puis de 2 en 2 : c'est la constante `RACK` de `js/moves.js`.
 
 ## Essayer et tester
 

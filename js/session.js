@@ -6,18 +6,18 @@
 import { html, icon, fmtClock, feedback, toast, clamp, dayKey, uid } from './lib.js';
 import { L } from './i18n.js';
 import { S, commit, addEntry } from './store.js';
-import { move, hasMove, insteadOf, kindName } from './moves.js';
+import { move, hasMove, insteadOf, kindName, snap, nudge } from './moves.js';
 import { guide, durOf } from './guides.js';
 import { figure, figureLesson } from './figures.js';
-import { judge, session, short, stand } from './engine.js';
+import { judge, session, short, stand, restAfter } from './engine.js';
 
 const LEAD = 6, SWITCH = 6, now = () => Date.now();
 const dec = (n) => String(n).replace('.', L(',', '.')), kg = (n) => `${dec(n)} kg`;
 export const loadText = (m, w) => (!m.inc || !w ? '' : m.unit === '%' ? L(`pente ${dec(w)} %`, `${w}% slope`) : m.pair ? L(`2 haltères de ${kg(w)}`, `two ${kg(w)} dumbbells`) : kg(w));
 const amount = (m, r) => (m.step ? `${dec(Math.round(r / 6) / 10)} min` : `${r}${m.timed ? ' s' : ''}`);
 export const doseText = (it) => { const m = move(it.id); return `${it.sets > 1 ? `${it.sets} × ` : ''}${amount(m, it.r)}${m.sides ? L(' par côté', ' per side') : ''}`; };
-/** Charge d'échauffement : la moitié, au cran de la machine. */
-const half = (m, w) => Math.max(m.min, Math.round(w / 2 / m.inc) * m.inc);
+/** Charge d'échauffement : la moitié, à un cran qui existe. */
+const half = (m, w) => snap(m, w / 2);
 const perRep = (m) => (m.hold ? m.hold + 3 : durOf(m.id));
 
 // ------------------------------------------------------------
@@ -84,6 +84,7 @@ function sideDone(r, got, from = now()) {
   }
   const n = Math.min(...r.got);
   if (n > 0) r.done.push({ id: it.id, w: it.w, r: n, i: r.i, set: r.set });
+  r.fix = n > 0; // l'écran de repos propose de corriger cette série
   r.lastAt = now();
   feedback.buzz(40);
   if (r.set < it.sets) { r.set += 1; rest(r, it.rest ?? 60, from); return; }
@@ -95,7 +96,7 @@ function next(r, from) {
   r.set = 1;
   const it = item(r);
   if (!it) return finish(r);
-  rest(r, it.fixed ? 15 : 60, from);
+  rest(r, restAfter(r.items[r.i - 1]), from);
 }
 function rest(r, sec, from = now()) {
   r.phase = 'rest';
@@ -217,8 +218,14 @@ export function runAction(act, v) {
   const it = item(r), m = it && move(it.id);
   switch (act) {
     case 'go': lead(r); break;
-    case 'w': it.w = clamp(+(it.w + Number(v) * m.inc).toFixed(1), 0, m.max); feedback.tap(); break;
+    case 'w': it.w = clamp(+(it.w + Number(v) * nudge(m)).toFixed(1), 0, m.max); feedback.tap(); break;
     case 'reps': it.r = clamp(it.r + Number(v) * (m.step ? 60 : m.timed ? 5 : 1), m.step ? 60 : m.timed ? 5 : 1, m.step ? 1800 : m.timed ? 180 : 40); feedback.tap(); break;
+    case 'got': { // la voix a compté la série entière, la personne en a fait moins (ou plus)
+      const [k, d] = v.split('|').map(Number), s = r.done[k];
+      if (s) { s.r = clamp(s.r + d, 1, 60); feedback.tap(); }
+      break;
+    }
+    case 'edit': r.edit = r.edit === v ? null : v; break;
     case 'min': r.min = clamp(r.min + Number(v), 1, 900); break;
     case 'pause': pause(r); feedback.tap(); break;
     case 'stop': { // série écourtée : on ne compte que ce qui a été fait
@@ -282,7 +289,9 @@ export function runAction(act, v) {
 // Vues
 // ------------------------------------------------------------
 
-const step = (act, label, val, d = 1) => html`<div class="stepper"><button data-act="r:${act}" data-v="${-d}" aria-label="${label} −">${icon('minus')}</button><p><b>${val}</b><span>${label}</span></p><button data-act="r:${act}" data-v="${d}" aria-label="${label} +">${icon('plus')}</button></div>`;
+const step = (act, label, val, key = '') => html`<div class="stepper"><button data-act="r:${act}" data-v="${key}-1" aria-label="${label} −">${icon('minus')}</button><p><b>${val}</b><span>${label}</span></p><button data-act="r:${act}" data-v="${key}1" aria-label="${label} +">${icon('plus')}</button></div>`;
+/** Répétitions vraiment faites pour la série k. Les tenues au chrono sont déjà justes. */
+const gotStep = (r, k, label) => (r.done[k] && !move(r.done[k].id).timed ? step('got', label, r.done[k].r, `${k}|`) : '');
 const pace = () => html`<div class="r-bar"><i id="r-bar"></i></div>`;
 const painBtn = () => html`<button class="link pain" data-act="r:pain">${L('Ça fait mal', 'It hurts')}</button>`;
 
@@ -327,8 +336,9 @@ function workView(r) {
 }
 
 function restView(r) {
-  const it = item(r), m = move(it.id), left = r.paused ? r.left : (r.end - now()) / 1000, same = r.set > 1;
+  const it = item(r), m = move(it.id), left = r.paused ? r.left : (r.end - now()) / 1000, same = r.set > 1, k = r.done.length - 1, fix = r.fix ? gotStep(r, k, L('répétitions faites', 'reps done')) : '';
   return [html`<p class="phase">${L('Repos', 'Rest')}</p><p class="clock"><b id="r-clock">${face(left)}</b></p>${pace()}
+    ${fix ? html`<div class="steppers">${fix}</div>` : ''}
     <section class="upnext"><div class="thumb">${figure(it.id, 'b', true)}</div><div><small>${same ? L(`Série ${r.set} sur ${it.sets}`, `Set ${r.set} of ${it.sets}`) : L('Ensuite', 'Next')}</small><h2>${m.name}</h2><p>${doseText({ ...it, sets: 1 })}${it.w ? ` · ${loadText(m, it.w)}` : ''}</p></div></section>
     ${same && m.inc ? html`<div class="steppers">${step('w', L('trop lourd, trop léger ?', 'too heavy, too light?'), kg(it.w))}</div>` : ''}`,
   html`<button class="btn wide" data-act="r:skipRest">${L('Je suis prêt', 'I’m ready')}</button><div class="row"><button class="link" data-act="r:more">+20 s</button><button class="link" data-act="r:pause">${r.paused ? L('Reprendre', 'Resume') : L('Pause', 'Pause')}</button><button class="link" data-act="r:redo">${L('Refaire', 'Redo')}</button>${painBtn()}</div>`];
@@ -357,9 +367,9 @@ function doneView(r) {
   else {
     // Le socle ne se note pas : une ligne suffit, sauf s'il est toute la séance
     const all = [...new Set(r.done.map((s) => s.id))], rated = (id) => r.done.some((s) => s.id === id && !r.items[s.i].fixed), ids = all.some(rated) ? all.filter(rated) : all, rest = all.filter((id) => !ids.includes(id));
-    body = html`${rest.length ? html`<p class="fine">${rest.map((id) => move(id).name).join(', ')}.</p>` : ''}<ul class="recap">${ids.map((id) => { const m = move(id), ss = r.done.filter((s) => s.id === id); return html`<li><div class="thumb">${figure(id, 'b', true)}</div><div><b>${m.name}</b><span>${ss.map((s) => amount(m, s.r)).join(' · ')}${ss[0].w ? ` · ${loadText(m, ss[ss.length - 1].w)}` : ''}</span>${r.items[ss[0].i].fixed ? '' : feels(r, id)}</div></li>`; })}</ul>`;
+    body = html`${rest.length ? html`<p class="fine">${rest.map((id) => move(id).name).join(', ')}.</p>` : ''}<ul class="recap">${ids.map((id) => { const m = move(id), ss = r.done.filter((s) => s.id === id), sum = `${ss.map((s) => amount(m, s.r)).join(' · ')}${ss[0].w ? ` · ${loadText(m, ss[ss.length - 1].w)}` : ''}`; return html`<li><div class="thumb">${figure(id, 'b', true)}</div><div><b>${m.name}</b>${m.timed ? html`<span>${sum}</span>` : html`<button class="fix" data-act="r:edit" data-v="${id}" aria-expanded="${r.edit === id}">${sum}${icon('edit')}</button>`}${r.edit === id ? html`<div class="fixes">${ss.map((s, n) => gotStep(r, r.done.indexOf(s), ss.length > 1 ? L(`série ${n + 1}`, `set ${n + 1}`) : L('répétitions', 'reps')))}</div>` : ''}${r.items[ss[0].i].fixed ? '' : feels(r, id)}</div></li>`; })}</ul>`;
   }
-  return [html`<h1>${L('C’est fait.', 'Done.')}</h1><p class="lead">${r.kind === 'strength' ? r.stage === 'muscle' ? L('C’était comment ? « Dur » est normal ici, tant que le geste reste propre.', 'How was it? “Hard” is normal here, as long as your form stays clean.') : L('C’était comment ? Change seulement ce qui n’était pas « bien ».', 'How was it? Only change what wasn’t “good”.') : r.kind === 'care' ? L('Ton dos te remercie.', 'Your back thanks you.') : L('Vérifie, puis enregistre.', 'Check, then save.')}</p>${body}
+  return [html`<h1>${L('C’est fait.', 'Done.')}</h1><p class="lead">${r.kind === 'strength' ? r.stage === 'muscle' ? L('C’était comment ? « Dur » est normal ici, tant que le geste reste propre. Touche les chiffres pour les corriger.', 'How was it? “Hard” is normal here, as long as your form stays clean. Tap the numbers to correct them.') : L('C’était comment ? Change seulement ce qui n’était pas « bien ». Touche les chiffres pour les corriger.', 'How was it? Only change what wasn’t “good”. Tap the numbers to correct them.') : r.kind === 'care' ? L('Ton dos te remercie.', 'Your back thanks you.') : L('Vérifie, puis enregistre.', 'Check, then save.')}</p>${body}
     ${r.hurt.length ? html`<p class="fine">${L('Douleur notée : ', 'Pain noted: ')}${r.hurt.map((id) => move(id)?.name).join(', ')}.</p>` : ''}`,
   html`<button class="go" data-act="r:save">${L('Enregistrer', 'Save')}</button><div class="row"><button class="link" data-act="r:resume">${L('Pas fini, reprendre', 'Not finished, resume')}</button></div>`];
 }
