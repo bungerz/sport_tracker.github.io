@@ -1,13 +1,13 @@
 // Le programme suivi jour après jour, puis malmené.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stageOf } from '../js/engine.js';
+import { stageOf, session } from '../js/engine.js';
 import { route } from '../js/route.js';
 import { move } from '../js/moves.js';
-import { D, DB, follow, go } from './life.mjs';
+import { D, DB, follow, go, lift, sets } from './life.mjs';
 
 const CORE = ['bird_dog', 'deadbug', 'glute_bridge'];
-const GROUP = { legs: ['leg_press', 'goblet_squat'], hips: ['seated_leg_curl', 'hip_thrust', 'db_rdl'], pull: ['lat_pulldown', 'chest_supported_db_row'], push: ['incline_db_bench_press', 'seated_db_ohp'] };
+const GROUP = { legs: ['leg_press', 'goblet_squat'], hips: ['seated_leg_curl', 'hip_thrust', 'db_rdl'], pull: ['lat_pulldown', 'chest_supported_db_row'], push: ['incline_db_bench_press', 'db_bench_press'] };
 const sessions = (out) => out.filter((o) => o.t.kind === 'session');
 const week = (out, w) => sessions(out).filter((o) => Math.floor(o.n / 7) === w);
 /** Ce qui doit être vrai chaque jour, quoi qu'il arrive. */
@@ -15,6 +15,7 @@ function rules(db, out, done = db.log.filter((w) => w.kind === 'strength').map((
   for (const { key, t } of sessions(out)) {
     const p = t.plan, ids = p.items.map((i) => i.id);
     assert.ok(p.min <= 36, `${key} : ${p.min} min`);
+    assert.ok(ids.length >= 9 && p.items.some((i) => i.part === 'end'), `${key} fin`);
     assert.ok(CORE.every((id) => ids.includes(id)) && ids.some((id) => id.startsWith('side_plank')), `${key} socle`);
     assert.equal(new Set(ids).size, ids.length, key);
     assert.ok(p.items.every((i) => i.r > 0 && i.sets > 0 && i.w >= 0 && Number.isFinite(i.w) && i.w <= (move(i.id).max || 0)), key);
@@ -40,6 +41,27 @@ test('January to summer: three evenings a week, fresh for the ski day, then core
   assert.deepEqual(stages, ['ski', 'core', 'muscle']);
   assert.ok(first('muscle') >= '2027-03-22' && first('muscle') <= '2027-04-20', first('muscle'));
   assert.deepEqual(route(db).marks.filter((m) => !m.got).map((m) => m.id), []);
+});
+
+test('muscle stage, every set at its longest: still 36 minutes, with arms and carry', () => {
+  for (const letter of ['A', 'B']) {
+    const log = Array.from({ length: 37 }, (_, i) => lift(2 * i)), top = ['leg_press', 'seated_leg_curl', 'incline_db_bench_press', 'chest_supported_db_row', 'goblet_squat', 'lat_pulldown', 'db_rdl', 'db_bench_press', 'db_lateral_raise', 'db_curl', 'suitcase_carry', 'side_plank', 'bird_dog', 'deadbug', 'glute_bridge'];
+    log[36] = lift(72, top.flatMap((id) => (move(id).part === 'work' ? sets(id, 3, id === 'leg_press' ? 100 : 20, move(id).reps[1] - 1, 'hard') : sets(id, 3, 20, move(id).reps[1]))), { plan: letter === 'A' ? 'B' : 'A' });
+    const p = session(DB({ log }), D(74)), work = p.items.filter((i) => i.part === 'work'), end = p.items.filter((i) => i.part === 'end');
+    assert.deepEqual([p.letter, p.stage], [letter, 'muscle']);
+    assert.ok(work.every((i) => i.r === move(i.id).reps[1] && i.sets === 3), JSON.stringify(work.map((i) => [i.id, i.sets, i.r])));
+    assert.ok(p.min <= 36, `${letter} : ${p.min} min`);
+    assert.deepEqual(end.map((i) => i.id), letter === 'A' ? ['suitcase_carry'] : ['db_lateral_raise', 'db_curl']);
+    assert.ok(end.every((i) => i.sets >= 1));
+    assert.deepEqual(work.filter((i) => i.warm).map((i) => i.id), [letter === 'A' ? 'leg_press' : 'db_rdl']);
+  }
+});
+
+test('the ski stage keeps its own exercises, sets and rests', () => {
+  const db = DB({ trip: { date: D(33) } }), of = (n) => session(db, D(n)).items.filter((i) => i.part !== 'core').map((i) => [i.id, i.sets, i.rest, i.pair]);
+  assert.deepEqual(of(0), [['leg_press', 2, 60], ['lat_pulldown', 2, 60], ['incline_db_bench_press', 2, 60], ['seated_leg_curl', 2, 60], ['incline_walk', 1, 60], ['one_leg_stand', 1, 60]].map((x) => [...x, undefined]));
+  db.log.push(lift(0, [], { plan: 'A' }));
+  assert.deepEqual(of(2).map((x) => x[0]), ['goblet_squat', 'chest_supported_db_row', 'seated_db_ohp', 'hip_thrust', 'incline_walk', 'one_leg_stand']);
 });
 
 test('without a ski trip, the trail still leads to the last stone', () => {

@@ -9,7 +9,7 @@ import { S, commit, addEntry } from './store.js';
 import { move, hasMove, insteadOf, kindName, snap, nudge } from './moves.js';
 import { guide, durOf } from './guides.js';
 import { figure, figureLesson } from './figures.js';
-import { judge, session, short, stand, restAfter } from './engine.js';
+import { judge, session, short, stand, nextStep } from './engine.js';
 
 const LEAD = 6, SWITCH = 6, now = () => Date.now();
 const dec = (n) => String(n).replace('.', L(',', '.')), kg = (n) => `${dec(n)} kg`;
@@ -24,11 +24,11 @@ const perRep = (m) => (m.hold ? m.hold + 3 : durOf(m.id));
 // Démarrage
 // ------------------------------------------------------------
 
-const base = (kind) => ({ kind, id: uid('s'), startedAt: now(), lastAt: now(), hurt: [], done: [], feel: {}, paused: false, ease: ['ease', 'flare'].includes(judge(S, S.day).state) });
+const base = (kind) => ({ kind, id: uid('s'), startedAt: now(), lastAt: now(), hurt: [], off: [], done: [], feel: {}, paused: false, ease: ['ease', 'flare'].includes(judge(S, S.day).state) });
 
 function startMoves(plan) {
   feedback.unlock();
-  S.run = { ...base(plan.type), letter: plan.letter, stage: plan.stage, i: 0, set: 1, side: 0, items: plan.items.map(({ id, sets, r, w, why, rest, fixed, part, warm }) => ({ id, sets, r, w: w || 0, why, rest, fixed: !!fixed, part, warm: !!warm })) };
+  S.run = { ...base(plan.type), letter: plan.letter, stage: plan.stage, i: 0, set: 1, side: 0, items: plan.items.map(({ id, sets, r, w, why, rest, fixed, part, warm, pair }) => ({ id, sets, r, w: w || 0, why, rest, fixed: !!fixed, part, warm: !!warm, ...(pair ? { pair } : {}) })) };
   ready(S.run);
 }
 export const startSession = () => startMoves(session(S, S.day));
@@ -41,6 +41,12 @@ export function startWalk(min) {
 }
 
 const item = (r) => r.items?.[r.i];
+/** L'autre geste de la paire, s'il est encore dans la séance. */
+const mate = (r, it = item(r)) => (it?.pair ? r.items.find((x, j) => x !== it && x.pair === it.pair && !isOff(r, j)) : null);
+/** Sorti de la séance : passé, ou douloureux (il ne revient pas non plus au deuxième tour). */
+const isOff = (r, j) => !!r.off?.includes(j) || r.hurt.includes(r.items[j].id);
+/** L'étape muscle se fait à son rythme : près de la limite, les dernières répétitions ralentissent. */
+const ownPace = (r, it) => !S.set.count || (r.stage === 'muscle' && it.part === 'work');
 const curId = (r) => (r.kind === 'walk' ? 'walk' : item(r)?.id);
 const timer = (r, sec, from = now()) => { r.end = from + sec * 1000; r.total = sec; r.beep = 0; r.paused = false; };
 
@@ -60,14 +66,15 @@ function lead(r) {
   r.side = 0;
   r.got = [];
   timer(r, LEAD);
-  feedback.say(r.set > 1 ? L(`Série ${r.set}. En place.`, `Set ${r.set}. Get set.`) : L('En place.', 'Get set.'));
+  const who = mate(r) ? `${move(item(r).id).name}. ` : '';
+  feedback.say(r.set > 1 ? L(`${who}Série ${r.set}. En place.`, `${who}Set ${r.set}. Get set.`) : L('En place.', 'Get set.'));
 }
 function work(r, from) {
   const it = item(r), m = move(it.id);
   r.said = 0;
   if (m.timed) { r.phase = 'hold'; timer(r, it.r, from); feedback.phase(); feedback.say(m.moving ? L('Marche.', 'Walk.') : L('Tiens.', 'Hold.')); return; }
   feedback.phase();
-  if (!S.set.count) { r.phase = 'free'; return; }
+  if (ownPace(r, it)) { r.phase = 'free'; feedback.say(L(`${it.r} répétitions, à ton rythme.`, `${it.r} reps, at your own pace.`)); return; }
   r.phase = 'count';
   timer(r, it.r * perRep(m), from);
 }
@@ -87,22 +94,23 @@ function sideDone(r, got, from = now()) {
   r.fix = n > 0; // l'écran de repos propose de corriger cette série
   r.lastAt = now();
   feedback.buzz(40);
-  if (r.set < it.sets) { r.set += 1; rest(r, it.rest ?? 60, from); return; }
-  S.known[it.id] = (S.known[it.id] || 0) + 1;
+  if (r.set >= it.sets) S.known[it.id] = (S.known[it.id] || 0) + 1;
   next(r, from);
 }
 function next(r, from) {
-  do r.i += 1; while (r.hurt.includes(item(r)?.id)); // un geste douloureux ne revient pas au deuxième tour
-  r.set = 1;
-  const it = item(r);
-  if (!it) return finish(r);
-  rest(r, restAfter(r.items[r.i - 1]), from);
+  const to = nextStep(r.items, r.i, r.set, (j) => isOff(r, j));
+  if (!to) { r.i = r.items.length; return finish(r); }
+  const same = to.i === r.i;
+  Object.assign(r, { i: to.i, set: to.set });
+  rest(r, to.rest, from, same);
 }
-function rest(r, sec, from = now()) {
+/** Le geste en cours sort de la séance, on passe à la suite. */
+function drop(r) { r.off = [...(r.off || []), r.i]; next(r); if (r.phase === 'rest') ready(r); }
+function rest(r, sec, from = now(), same = false) {
   r.phase = 'rest';
   timer(r, sec, from);
   feedback.tone(587, 0.2);
-  feedback.say(r.set === 1 ? L(`Repos. Ensuite : ${move(item(r).id).name}.`, `Rest. Next: ${move(item(r).id).name}.`) : L('Repos.', 'Rest.'));
+  feedback.say(!same ? L(`Repos. Ensuite : ${move(item(r).id).name}.`, `Rest. Next: ${move(item(r).id).name}.`) : L('Repos.', 'Rest.'));
 }
 function finish(r) {
   r.phase = 'done';
@@ -243,15 +251,25 @@ export function runAction(act, v) {
       if (!last) break;
       r.i = last.i;
       r.set = last.set;
+      r.off = (r.off || []).filter((j) => j !== last.i);
       delete r.endedAt;
       ready(r);
       break;
     }
-    case 'skip': next(r); if (r.phase === 'rest') ready(r); break;
+    case 'skip': drop(r); break;
     case 'swap': { // machine prise : l'app choisit le remplaçant
       r.busy = [...(r.busy || []), it.id]; // une machine déjà prise n'est pas reproposée
       const x = stand(S, S.day, it.id, [...r.busy, ...r.items.map((y) => y.id)]);
-      if (x) { Object.assign(it, x, { w: x.w || 0, warm: false }); ready(r); } else { next(r); if (r.phase === 'rest') ready(r); }
+      if (!x) { drop(r); break; }
+      const other = mate(r), j = other ? r.items.indexOf(other) : -1;
+      Object.assign(it, x, { w: x.w || 0, warm: false });
+      if (other) { // plus au même endroit : chacun finit de son côté, celui qui est commencé d'abord
+        for (const y of [it, other]) { delete y.pair; y.rest = 60; }
+        const did = r.set - 1; // tours déjà faits à deux : ils comptent pour celui qui attend son tour
+        if (j > r.i) other.sets -= did;
+        else if (r.set < other.sets) { it.sets -= did; r.i = j; r.set += 1; toast(L(`On finit d’abord : ${move(other.id).name}.`, `First we finish: ${move(other.id).name}.`)); }
+      }
+      ready(r);
       break;
     }
     case 'end': if (r.kind === 'walk') { r.gone = walked(r); r.paused = true; } finish(r); break;
@@ -261,7 +279,7 @@ export function runAction(act, v) {
       const id = curId(r);
       if (!r.hurt.includes(id)) r.hurt.push(id);
       r.paused = false;
-      if (r.items) { next(r); if (r.phase === 'rest') ready(r); } else { if (r.kind === 'walk') r.phase = 'over'; finish(r); }
+      if (r.items) drop(r); else { if (r.kind === 'walk') r.phase = 'over'; finish(r); }
       break;
     }
     case 'painLeg':
@@ -316,6 +334,7 @@ function readyView(r) {
   return [html`<h1>${m.name}</h1><p class="lead">${g.plain}</p>${figureLesson(it.id)}
     <div class="steppers">${step('reps', m.step ? 'minutes' : m.timed ? L('secondes', 'seconds') : L('répétitions', 'reps'), m.step ? dec(Math.round(it.r / 6) / 10) : it.r)}${m.inc ? step('w', m.unit === '%' ? L('% de pente', '% slope') : m.pair ? L('kg chacun', 'kg each') : 'kg', dec(it.w)) : ''}</div>
     <p class="fine">${m.step ? '' : `${it.sets > 1 ? L(`${it.sets} séries`, `${it.sets} sets`) : L('1 série', '1 set')}${m.sides ? L(', des deux côtés', ', both sides') : ''}. `}${it.why || ''}</p>
+    ${mate(r) ? html`<p class="tip">${L(`En alternance avec : ${move(mate(r).id).name}. Une série de l’un, une série de l’autre, au même endroit.`, `Alternating with: ${move(mate(r).id).name}. One set of each in turn, in the same spot.`)}</p>` : ''}
     ${it.warm ? html`<p class="tip">${L(`D’abord une série légère : 8 répétitions à ${kg(half(m, it.w))}.`, `First one light set: 8 reps at ${kg(half(m, it.w))}.`)}</p>` : ''}
     ${it.part === 'work' ? html`<p class="fine">${effort(r)}</p>` : ''}
     ${fresh ? html`<ul class="cues"><li>${g.setup}</li><li>${g.steps[0]}</li><li>${g.breathe}</li></ul>` : ''}`,

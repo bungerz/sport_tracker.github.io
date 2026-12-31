@@ -16,7 +16,9 @@ Chaque séance a la même forme :
 |---|---|---|---|
 | Prêt pour le ski (facultative) | la sortie, préparée sur six semaines | 2 séries faciles | tapis en pente, équilibre |
 | Tronc solide | 36 séances | 3 séries, 2 ou 3 répétitions en réserve | porter une charge d'une main |
-| Muscle | sans fin | 3 séries dures et propres | porter, ou bras |
+| Muscle | sans fin | 3 séries dures et propres, à son rythme | porter, ou épaules et bras |
+
+Après le ski, poitrine, dos, cuisses et hanches reçoivent chacun neuf séries par semaine. Le développé incliné et le rowing s'alternent au même banc. Aucune séance ne dépasse 36 minutes : la fin cède d'abord.
 
 ## Ce que l'application décide seule
 
@@ -29,7 +31,7 @@ Chaque séance a la même forme :
 - **Un exercice qui fait mal deux fois** est remplacé pendant six semaines.
 - **Avant le ski** : une dernière semaine légère, puis deux jours de repos.
 - **Une crise** : un plan en trois paliers, franchis selon les réponses et non selon le calendrier.
-- **Mains libres** : la voix annonce, compte, lance le repos et enchaîne.
+- **Mains libres** : la voix annonce, compte, lance le repos et enchaîne. À l'étape muscle, elle ne compte plus les gros exercices : une touche quand la série est finie.
 - **Rappels** par fichier `.ics`, puisqu'un site statique ne peut pas envoyer de notifications.
 
 Cairn n'est pas un avis médical. Difficulté à uriner, entrejambe engourdi ou perte de force soudaine dans une jambe : appeler le 15 ou le 112.

@@ -59,7 +59,7 @@ label.btn:focus-within { outline: 3px solid var(--lake); outline-offset: 2px; }
 .choices button span { display: block; font-size: 15px; color: var(--soft); margin-top: 2px; }
 .choices [aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink), inset 8px 0 0 var(--sign); padding-left: 24px; }
 .steppers { display: flex; gap: 10px; }
-.stepper { flex: 1; display: flex; align-items: center; justify-content: space-between; background: var(--card); border: 1.5px solid var(--line); border-radius: 7px; min-height: 66px; }
+.stepper { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; background: var(--card); border: 1.5px solid var(--line); border-radius: 7px; min-height: 66px; }
 .stepper p { text-align: center; line-height: 1.1; min-width: 0; padding: 7px 0; }
 .stepper b { display: block; font: 600 28px/1 var(--cond); font-variant-numeric: tabular-nums; }
 .stepper span { font-size: 13.5px; color: var(--soft); }
@@ -262,7 +262,7 @@ i.due { width: 26px; background: none; border: 2px dashed var(--soft); } i.walk 
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(60px); opacity: 0; } }
 @keyframes drop { from { transform: translateY(-40px); opacity: 0; } }
-@media (max-width: 350px) { h1 { font-size: 30px; } .page { padding-left: 12px; padding-right: 12px; } .hero, .fullmap { margin: 0 -12px; } .seg button { font-size: 15px; } }
+@media (max-width: 350px) { h1 { font-size: 30px; } .page { padding-left: 12px; padding-right: 12px; } .hero, .fullmap { margin: 0 -12px; } .seg button { font-size: 15px; } .steppers:has(.stepper + .stepper) button { width: 35px; } .steppers:has(.stepper + .stepper) span { font-size: 12.5px; } }
 @media (max-height: 620px) { .run.rest .clock b { font-size: 60px; } .run.rest .r-body { gap: 8px; } .run.rest .stepper { min-height: 54px; } .run.rest .stepper button { height: 52px; } .upnext { grid-template-columns: 64px 1fr; margin-top: 2px; } .stage, .stage .fig { height: 26dvh; } .clock b { font-size: 96px; } .fig-lesson .fig { max-height: 23dvh; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (forced-colors: active) { .go, .sign { border: 2px solid; clip-path: none; } .seg [aria-pressed=true], .choices [aria-pressed=true] { outline: 2px solid; } }

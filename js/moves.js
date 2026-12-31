@@ -20,6 +20,7 @@ const M = {
   leg_press: { name: T('Presse à cuisses', 'Leg press'), part: 'work', cost: 1, reps: [10, 12], inc: 5, start: 0.8, min: 30, max: 200 },
   lat_pulldown: { name: T('Tirage vertical', 'Lat pulldown'), part: 'work', cost: 1, reps: [8, 12], inc: 5, start: 0.45, min: 15, max: 100 },
   incline_db_bench_press: { name: T('Développé incliné', 'Incline dumbbell press'), part: 'work', cost: 1, reps: [8, 15], inc: 1, start: 0.13, min: 4, max: 40, pair: true, db: true },
+  db_bench_press: { name: T('Développé couché', 'Flat dumbbell press'), part: 'work', cost: 1, reps: [8, 15], inc: 1, start: 0.13, min: 4, max: 40, pair: true, db: true },
   seated_leg_curl: { name: T('Leg curl assis', 'Seated leg curl'), part: 'work', cost: 0, reps: [8, 12], inc: 5, start: 0.35, min: 15, max: 90 },
   goblet_squat: { name: T('Goblet squat', 'Goblet squat'), part: 'work', cost: 1, reps: [8, 15], inc: 2, start: 0.09, min: 4, max: 40, db: true },
   chest_supported_db_row: { name: T('Rowing buste appuyé', 'Chest-supported row'), part: 'work', cost: 1, reps: [8, 15], inc: 1, start: 0.12, min: 4, max: 40, pair: true, db: true },
@@ -72,7 +73,7 @@ export const SIDE = ['side_plank_knees', 'side_plank'];
 const INSTEAD = {
   leg_press: ['goblet_squat', 'step_up', 'sit_to_stand'], goblet_squat: ['leg_press', 'step_up', 'sit_to_stand'],
   lat_pulldown: ['chest_supported_db_row', 'prone_w'], chest_supported_db_row: ['lat_pulldown', 'prone_w'],
-  incline_db_bench_press: ['incline_pushup', 'db_lateral_raise'], seated_db_ohp: ['db_lateral_raise', 'incline_pushup'],
+  incline_db_bench_press: ['incline_pushup', 'db_lateral_raise'], db_bench_press: ['incline_pushup', 'db_lateral_raise'], db_curl: ['triceps_pushdown'], seated_db_ohp: ['db_lateral_raise', 'incline_pushup'],
   seated_leg_curl: ['hip_thrust'], hip_thrust: ['seated_leg_curl'], db_rdl: ['hip_thrust', 'seated_leg_curl'],
   incline_walk: ['step_up'], suitcase_carry: ['one_leg_stand'], side_plank: ['side_plank_knees']
 };

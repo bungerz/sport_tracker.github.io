@@ -177,23 +177,53 @@ export function sideRung(H) {
 // La séance
 // ------------------------------------------------------------
 
-const WORK = {
-  A: ['leg_press', 'lat_pulldown', 'incline_db_bench_press', 'seated_leg_curl'],
-  B: ['goblet_squat', 'chest_supported_db_row', 'seated_db_ohp', 'hip_thrust']
+// [mouvement, repos après la série]. Deux mouvements dans un même tableau s'alternent, au même endroit.
+const REST = 60, HOP = 15, BIG = 90, TURN = 45;
+const SKI = {
+  A: [['leg_press', REST], ['lat_pulldown', REST], ['incline_db_bench_press', REST], ['seated_leg_curl', REST]],
+  B: [['goblet_squat', REST], ['chest_supported_db_row', REST], ['seated_db_ohp', REST], ['hip_thrust', REST]]
 };
+// Après le ski : poitrine, dos, cuisses et hanches à neuf séries par semaine, quelle que soit l'alternance
+const FULL = {
+  A: [['leg_press', BIG], ['seated_leg_curl', REST], [['incline_db_bench_press', TURN], ['chest_supported_db_row', TURN]]],
+  B: [['goblet_squat', BIG], ['lat_pulldown', REST], ['hip_thrust', BIG], ['db_bench_press', REST]]
+};
+const WORK = { ski: SKI, core: FULL, muscle: FULL };
+/** Dans l'étape muscle, une série légère d'abord. */
+const WARM = ['leg_press', 'db_rdl'];
 const END = {
-  ski: { A: [['incline_walk', 1], ['one_leg_stand', 1]], B: [['incline_walk', 1], ['one_leg_stand', 1]] },
-  core: { A: [['suitcase_carry', 2]], B: [['suitcase_carry', 2]] },
-  muscle: { A: [['suitcase_carry', 2]], B: [['db_curl', 2, 45], ['triceps_pushdown', 2, 45]] }
+  ski: { n: 1, A: [['incline_walk', REST], ['one_leg_stand', REST]], B: [['incline_walk', REST], ['one_leg_stand', REST]] },
+  core: { n: 2, A: [['suitcase_carry', REST]], B: [['suitcase_carry', REST]] },
+  muscle: { n: 2, A: [['suitcase_carry', REST]], B: [[['db_lateral_raise', 20], ['db_curl', TURN]]] }
 };
-const REST = 60, HOP = 15;
 
 /** Repos avant l'exercice suivant : court après le socle et après le tapis, où l'on n'est pas à bout. */
 export const restAfter = (it) => (it.fixed || move(it.id).step ? HOP : REST);
 const setSeconds = (m, r) => (m.timed ? r : r * (m.hold ? m.hold + 3 : 3.6)) * (m.sides ? 2 : 1) + (m.sides ? 5 : 0);
 /** Installation (rien à régler sans charge), séries, repos entre elles, puis le repos avant l'exercice suivant (sauf après le dernier). */
-const seconds = (it, last) => { const m = move(it.id), s = setSeconds(m, it.r); return it.fixed ? s + restAfter(it) : (m.inc ? 35 : 10) + it.sets * s + (it.sets - 1) * it.rest + (last ? 0 : restAfter(it)) + (it.warm ? 60 : 0); };
-const minutes = (items) => Math.max(1, Math.round(items.reduce((a, it, i) => a + seconds(it, i === items.length - 1), 0) / 60));
+function seconds(items, i) {
+  const it = items[i], m = move(it.id), s = setSeconds(m, it.r), last = i === items.length - 1;
+  if (it.fixed) return s + restAfter(it);
+  const first = it.pair && items[i + 1]?.pair === it.pair, second = it.pair && items[i - 1]?.pair === it.pair;
+  // Le premier d'une paire est toujours suivi de son repos ; le second s'installe pendant ce temps
+  return (m.inc && !second ? 35 : 10) + it.sets * s + (it.sets - (first ? 0 : 1)) * it.rest + (first || last ? 0 : restAfter(it)) + (it.warm ? 60 : 0);
+}
+const minutes = (items) => Math.max(1, Math.round(items.reduce((a, _, i) => a + seconds(items, i), 0) / 60));
+
+/**
+ * Ce qui suit la série `set` du geste `i` : { i, set, rest }, ou null à la fin.
+ * off(j) : ce geste est sorti (douleur, passé). Dans une paire, on alterne ; si l'un sort, l'autre finit seul.
+ */
+export function nextStep(items, i, set, off = () => false) {
+  const it = items[i], j = !it.pair ? -1 : items[i + 1]?.pair === it.pair ? i + 1 : items[i - 1]?.pair === it.pair ? i - 1 : -1;
+  if (j >= 0 && !off(j)) {
+    if (i < j) return { i: j, set, rest: it.rest };
+    if (set < items[j].sets) return { i: j, set: set + 1, rest: it.rest };
+  } else if (!off(i) && set < it.sets) return { i, set: set + 1, rest: it.pair ? REST : it.rest };
+  let n = Math.max(i, j) + 1;
+  while (n < items.length && off(n)) n += 1;
+  return n < items.length ? { i: n, set: 1, rest: restAfter(it) } : null;
+}
 
 const CAP = 36;
 /** Trop long : la fin cède ses tours, un par un, mais en garde toujours un, puis raccourcit ses tenues. Ni le socle ni le muscle ne bougent. */
@@ -241,15 +271,19 @@ export function session(db, day) {
   const soft = state === 'ease' || state === 'flare', cap = soft ? 1 : 3;
   const sets = light ? 1 : stage === 'ski' || soft || sessionDays(db, day).length < 12 ? 2 : 3;
   const items = base(db, H, day, state);
-  const add = (ids, x) => {
+  const add = (ids, x) => { // le premier disponible
     const id = ids.find((y) => move(y).cost <= cap && !isOut(H, db.skip, y, day) && !items.some((it) => it.id === y));
     if (!id) return;
     const t = targetFor(db, H, id, state, day, stage === 'muscle');
-    // Une série légère avant le premier exercice lourd de l'étape muscle
-    items.push({ id, fixed: false, ...x, ...t, ...(stage === 'muscle' && x.part === 'work' && t.w > move(id).min && !items.some((it) => it.part === 'work') ? { warm: true } : {}) });
+    items.push({ id, fixed: false, ...x, ...t, ...(stage === 'muscle' && WARM.includes(id) && t.w > move(id).min ? { warm: true } : {}) });
   };
-  for (const id of WORK[letter]) { const want = id === 'hip_thrust' && canHinge(db, day) ? 'db_rdl' : id; add([want, ...insteadOf(want)], { sets, rest: REST, part: 'work' }); }
-  for (const [id, n, rest = REST] of END[stage][letter]) add([id, ...insteadOf(id)], { sets: soft || light ? 1 : n, rest, part: 'end' });
+  const block = (list, x) => list.forEach((b, k) => {
+    const two = Array.isArray(b[0]), from = items.length;
+    for (const [id, rest] of two ? b : [b]) { const want = id === 'hip_thrust' && canHinge(db, day) ? 'db_rdl' : id; add([want, ...insteadOf(want)], { ...x, rest, ...(two ? { pair: `${x.part}${k}` } : {}) }); }
+    if (two && items.length - from === 1) { const it = items[from]; delete it.pair; it.rest = REST; } // plus de partenaire
+  });
+  block(WORK[stage][letter], { sets, part: 'work' });
+  block(END[stage][letter], { sets: soft || light ? 1 : END[stage].n, part: 'end' });
   const fitted = fit(items);
   return { type: 'strength', letter, stage, items: fitted, light, why, state, min: minutes(fitted) };
 }

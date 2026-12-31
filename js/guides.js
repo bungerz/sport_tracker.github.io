@@ -72,6 +72,30 @@ const G = {
     ]
   },
 
+  db_bench_press: {
+    plain: T('Allongé à plat, pousse deux haltères vers le plafond.', 'Lying flat, push two dumbbells up.'),
+    kit: T('Un banc plat et deux haltères.', 'A flat bench and two dumbbells.'),
+    muscles: T('Pectoraux, avant d’épaule, triceps', 'Chest, front shoulders, triceps'),
+    labels: [T('Haltères à la poitrine', 'Weights at chest'), T('Pousse vers le plafond', 'Press to the ceiling')],
+    fig: {
+      dir: 1, flat: true,
+      props: [FLOOR, { t: 'line', a: [36, 106], b: [118, 106], w: 7 }, { t: 'line', a: [48, 108], b: [48, 137], w: 3 }, { t: 'line', a: [106, 108], b: [106, 137], w: 3 }, { t: 'db', at: 'w1' }],
+      a: { h: [44, 95], n: [56, 97], p: [102, 97], e1: [66, 112], w1: [68, 90], e2: [63, 112], w2: [65, 90], k1: [130, 97], f1: [134, 135], k2: [127, 98], f2: [140, 135] },
+      b: { e1: [59, 76], w1: [61, 54], e2: [56, 76], w2: [58, 54] }
+    },
+    setup: T('Assis au bout d’un banc plat, haltères posés sur les cuisses. Allonge-toi en les amenant à la poitrine. Pieds bien à plat au sol, ou sur le banc si ton dos se creuse.',
+      'Sit at the end of a flat bench, dumbbells on your thighs. Lie back bringing them to your chest. Feet flat on the floor, or on the bench if your back arches.'),
+    steps: [
+      T('Départ : haltères de chaque côté de la poitrine, coudes à ~45° du corps.', 'Start: dumbbells on either side of your chest, elbows about 45° from your body.'),
+      T('Pousse vers le plafond jusqu’à ce que les bras soient presque tendus, haltères au-dessus des épaules.', 'Press up until your arms are almost straight, dumbbells above your shoulders.'),
+      T('Redescends en 2 secondes jusqu’à sentir un léger étirement de la poitrine.', 'Lower over 2 seconds until you feel a light stretch in your chest.')
+    ],
+    breathe: T('Inspire en descendant, souffle en poussant.', 'Breathe in as you lower, out as you press.'),
+    mistakes: [
+      T('Creuser le bas du dos pour pousser plus lourd.', 'Arching your lower back to press more.'),
+      T('Laisser tomber les haltères sur le côté à la fin : ramène-les sur les cuisses et rassieds-toi.', 'Dropping the dumbbells to the side at the end: bring them to your thighs and sit up.')
+    ]
+  },
 
   deadbug: {
     plain: T('Sur le dos, allonge un bras et la jambe opposée.', 'On your back, reach out one arm and the opposite leg.'),

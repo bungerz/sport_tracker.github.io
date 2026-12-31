@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judge, targetFor, history, isOut, sideRung, session, short, stand, due, today, stageOf, skiPrep, nextSession, letterOf, flareStep, pastFlares, protein, weekStats, longWalk } from '../js/engine.js';
+import { judge, targetFor, history, isOut, sideRung, session, short, stand, due, today, stageOf, skiPrep, nextSession, letterOf, flareStep, pastFlares, protein, weekStats, longWalk, nextStep } from '../js/engine.js';
 import { anchorLoads, route, stones, marksOf, markName, markShort, movesFor } from '../js/route.js';
 import { MOVE_IDS, move, insteadOf, SIDE, PARTS, KIND_IDS, kindName, RACK } from '../js/moves.js';
 import { clean, fromOld } from '../js/store.js';
@@ -65,6 +65,29 @@ test('easy stages: a wide range climbs two reps at a time, one in the muscle sta
   const at = (hard, r) => { const db = DB({ log: [lift(1, sets('goblet_squat', 2, 10, r))] }); return targetFor(db, history(db), 'goblet_squat', 'go', D(3), hard).r; };
   assert.deepEqual([at(false, 8), at(false, 12), at(true, 8), at(true, 14)], [10, 14, 9, 15]);
   assert.equal(at(false, 14), 8); // haltère suivant
+});
+
+test('a pair alternates; when one drops out, the other finishes alone', () => {
+  const items = [{ id: 'leg_press', sets: 2, rest: 90 }, { id: 'incline_db_bench_press', sets: 3, rest: 45, pair: 'x' }, { id: 'chest_supported_db_row', sets: 3, rest: 45, pair: 'x' }, { id: 'suitcase_carry', sets: 1, rest: 60 }];
+  const run = (offAt = {}) => { // offAt : { 'i.set': i } le geste i sort au moment de cette série
+    const out = [], off = new Set();
+    for (let at = { i: 0, set: 1 }; at;) {
+      const k = `${at.i}.${at.set}`;
+      if (k in offAt) off.add(offAt[k]); else out.push(k);
+      assert.ok(out.length < 20);
+      at = nextStep(items, at.i, at.set, (j) => off.has(j));
+      if (at) out.push(`(${at.rest})`);
+    }
+    return out.join(' ');
+  };
+  assert.equal(run(), '0.1 (90) 0.2 (60) 1.1 (45) 2.1 (45) 1.2 (45) 2.2 (45) 1.3 (45) 2.3 (60) 3.1');
+  assert.equal(run({ 1.1: 1 }), '0.1 (90) 0.2 (60) (45) 2.1 (60) 2.2 (60) 2.3 (60) 3.1');
+  assert.equal(run({ 2.1: 2 }), '0.1 (90) 0.2 (60) 1.1 (45) (45) 1.2 (60) 1.3 (60) 3.1');
+  assert.equal(run({ 1.2: 1 }), '0.1 (90) 0.2 (60) 1.1 (45) 2.1 (45) (45) 2.2 (60) 2.3 (60) 3.1');
+  assert.equal(run({ 2.3: 2 }), '0.1 (90) 0.2 (60) 1.1 (45) 2.1 (45) 1.2 (45) 2.2 (45) 1.3 (45) (60) 3.1');
+  // Un geste écarté sans remplaçant libre : plus de paire
+  const db = DB({ skip: { chest_supported_db_row: true, lat_pulldown: true, prone_w: true } }), press = session(db, D(0)).items.find((i) => i.id === 'incline_db_bench_press');
+  assert.deepEqual([press.pair, press.rest], [undefined, 60]);
 });
 
 test('the long walk: grows when done, holds after a missed or bad week, short before the ski, restarts after a break', () => {

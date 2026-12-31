@@ -233,6 +233,69 @@ const tests = {
     assert.deepEqual((await db()).log[0].sets.map((s) => s.r), [7, 9]);
   },
 
+  async 'core stage: press and row alternate, still one tap per move'({ page, db, said, run }) {
+    assert.match(await page.textContent('.plan'), /Développé incliné et rowing buste appuyé/);
+    await page.click(START);
+    await skipTo(page, 'Développé incliné');
+    assert.match(await page.textContent('.r-body'), /En alternance avec\s:\sRowing/);
+    const taps = await through(page, run);
+    assert.equal(taps, 3); // développé, rowing, valise
+    await page.click('[data-act="r:save"]');
+    assert.deepEqual((await db()).log[0].sets.map((s) => s.id), ['incline_db_bench_press', 'chest_supported_db_row', 'incline_db_bench_press', 'chest_supported_db_row', 'suitcase_carry', 'suitcase_carry']);
+    assert.ok((await said()).some((s) => /Rowing buste appuyé. Série 2/.test(s)));
+  },
+
+  async 'core stage: bench taken or pain inside the pair, the other move goes on'({ page, db, run }) {
+    await page.click(START);
+    await skipTo(page, 'Développé incliné');
+    await page.click('[data-act="r:go"]');
+    for (let i = 0; i < 30 && !(await page.locator('.run.ready').count()); i++) await run(5);
+    assert.equal(await page.textContent('.r-body h1'), 'Rowing buste appuyé');
+    await page.click('[data-act="r:swap"]'); // le développé est commencé : on le finit
+    assert.equal(await page.textContent('.r-body h1'), 'Développé incliné');
+    await page.click('[data-act="r:go"]');
+    for (let i = 0; i < 30 && !(await page.locator('.run.ready').count()); i++) await run(5);
+    assert.equal(await page.textContent('.r-body h1'), 'Tirage vertical');
+    await page.click('[data-act="r:pain"]');
+    await page.click('[data-act="r:painHere"]');
+    assert.equal(await page.textContent('.r-body h1'), 'Marche de la valise');
+    await page.click('[data-act="r:quit"]');
+    await page.click('[data-act="r:save"]');
+    const w = (await db()).log[0];
+    assert.deepEqual([w.sets.map((s) => s.id), w.hurt], [['incline_db_bench_press', 'incline_db_bench_press'], ['lat_pulldown']]);
+  },
+
+  async 'core stage: a move swapped in the second round adds no set'({ page, db, raw, run }) { // développé, rowing, développé
+    await page.click(START);
+    await skipTo(page, 'Développé incliné');
+    const done = async () => JSON.parse(await raw('cairn_run_v1')).done.length;
+    for (let i = 0; i < 60 && await done() < 3; i++) { if (await page.locator('.run.ready').count()) await page.click('[data-act="r:go"]'); await run(5); }
+    await page.click('[data-act="r:redo"]');
+    await page.click('[data-act="r:swap"]');
+    assert.equal(await page.textContent('.r-body h1'), 'Pompes inclinées');
+    await through(page, run);
+    await page.click('[data-act="r:save"]');
+    assert.deepEqual((await db()).log[0].sets.map((s) => s.id).slice(0, 4), ['incline_db_bench_press', 'chest_supported_db_row', 'incline_pushup', 'chest_supported_db_row']);
+    assert.equal((await db()).log[0].sets.filter((s) => s.id === 'chest_supported_db_row').length, 2);
+  },
+
+  async 'muscle stage: the main lifts at your own pace, the rest hands-free'({ page, db, run }) {
+    await page.click(START);
+    await skipTo(page, 'Presse à cuisses');
+    await page.click('[data-act="r:go"]');
+    await run(7);
+    assert.equal(await page.locator('.run.free').count(), 1);
+    await run(120); // rien ne presse
+    assert.equal(await page.locator('.run.free').count(), 1);
+    await page.click('[data-act="r:stop"]');
+    await page.click('[data-act="r:got"][data-v="0|-1"]');
+    await run(97);
+    assert.equal(await page.locator('.run.free').count(), 1); // 90 s de repos, puis la série suivante
+    await page.click('[data-act="r:quit"]');
+    await page.click('[data-act="r:save"]');
+    assert.deepEqual((await db()).log[0].sets.map((s) => s.r), [9]);
+  },
+
   async 'weekend: the long walk is the thing to do, until it is done'({ page, db, jump, run }) {
     assert.match(await page.textContent('.day'), /La grande marche/);
     await page.click('.day .go');
@@ -421,6 +484,8 @@ const tests = {
       await page.click('[data-act="r:painNo"]');
       await page.click('[data-act="r:quit"]');
       await page.click(START);
+      await skipTo(page, { fr: 'Développé incliné', en: 'Incline dumbbell press' }[lang]);
+      await over(`${lang} two steppers`);
       await skipTo(page, { fr: 'Tapis en pente', en: 'Incline treadmill' }[lang]);
       await over(`${lang} treadmill`);
       await page.click('[data-act="r:quit"]');
@@ -437,7 +502,12 @@ const tests = {
 };
 
 const ALL = 'sess3 side25 sess12 goblet_squat_14 carry12 lat_pulldown_65 sess24 sess36 leg_press_120 incline_db_bench_press_25 lat_pulldown_90 lift12 sess60 leg_press_160 sess100'.split(' ');
+const PAST = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, date: iso(-2 * (n - i)), kind: 'strength', plan: 'B', min: 33, sets: [] }));
 const SEEDS = {
+  'core stage: press and row alternate, still one tap per move': { db: DB({ trip: null }) },
+  'core stage: bench taken or pain inside the pair, the other move goes on': { db: DB({ trip: null }) },
+  'core stage: a move swapped in the second round adds no set': { db: DB({ trip: null }) },
+  'muscle stage: the main lifts at your own pace, the rest hands-free': { db: DB({ trip: null, since: key(-80), log: PAST(36), seen: { sess3: 1, sess12: 1, sess24: 1, sess36: 1 } }) },
   'weekend: the long walk is the thing to do, until it is done': { db: DB({ since: key(5) }) },
   'three questions, then everything is still there after a reload': null,
   'small phone: the three questions fit': null,
@@ -451,7 +521,7 @@ const SEEDS = {
 
 async function one(browser, name, fn, url) {
   // Horloge simulée sur de longues durées : sans animation, sinon chaque image est rejouée
-  const long = /^(hands-free|no time|stopping|flare)/.test(name), small = name.startsWith('small'), real = name.startsWith('works offline');
+  const long = /^(hands-free|core stage|muscle stage|no time|stopping|flare)/.test(name), small = name.startsWith('small'), real = name.startsWith('works offline');
   const ctx = await browser.newContext({ viewport: small ? { width: 320, height: 568 } : { width: 390, height: 844 }, locale: 'fr-FR', acceptDownloads: true, reducedMotion: long ? 'reduce' : 'no-preference', serviceWorkers: real ? 'allow' : 'block' });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

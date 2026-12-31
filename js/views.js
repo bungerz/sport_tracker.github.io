@@ -102,13 +102,13 @@ function dayCard(t) {
 }
 
 function sessionCard(p) {
-  const part = (k) => p.items.filter((it) => it.part === k), names = (list) => list.map((it) => move(it.id).name).join(', '), P = PARTS(), core = part('core'), work = part('work'), end = part('end');
+  const part = (k) => p.items.filter((it) => it.part === k), names = (list) => list.map((it) => move(it.id).name).join(', '), P = PARTS(), core = part('core'), work = part('work'), end = part('end'), duo = work.filter((it) => it.pair);
   const aim = p.light ? L('Dernière ligne droite avant le ski : une seule série, pour arriver frais.', 'Last stretch before skiing: one set only, to arrive fresh.')
     : { ski: L('Séries faciles : garde 3 ou 4 répétitions en réserve.', 'Easy sets: leave 3 or 4 reps in the tank.'), core: L('Garde 2 ou 3 répétitions en réserve à chaque série.', 'Leave 2 or 3 reps in the tank on every set.'), muscle: L('Séries dures mais propres : garde 1 ou 2 répétitions en réserve.', 'Hard but clean sets: leave 1 or 2 reps in the tank.') }[p.stage];
   return card('day', html`${head(L('Séance de ce soir', 'Tonight’s session'), `${p.min} min`)}<p>${p.why || aim}</p>
     <button class="go" data-act="start">${L('Commencer', 'Start')}</button>
     <button class="btn wide" data-act="start" data-v="short">${L('Pas le temps : 10 minutes à la maison', 'No time: 10 minutes at home')}</button>
-    <ol class="plan"><li><h3>${P.core}</h3><p>${names(core)}</p></li><li><h3>${P.work}</h3>${thumbs(work)}</li>${end.length ? html`<li><h3>${P.end}</h3><p>${end.map((it) => `${move(it.id).name}, ${doseText(it)}${it.w ? `, ${loadText(move(it.id), it.w)}` : ''}`).join('. ')}.</p></li>` : ''}</ol>`);
+    <ol class="plan"><li><h3>${P.core}</h3><p>${names(core)}</p></li><li><h3>${P.work}</h3>${thumbs(work)}${duo.length === 2 ? html`<p class="fine">${L(`${names([duo[0]])} et ${names([duo[1]]).toLowerCase()} : une série de chaque, en alternance, au même banc.`, `${names([duo[0]])} and ${names([duo[1]]).toLowerCase()}: one set of each in turn, at the same bench.`)}</p>` : ''}</li>${end.length ? html`<li><h3>${P.end}</h3><p>${end.map((it) => `${move(it.id).name}, ${doseText(it)}${it.w ? `, ${loadText(move(it.id), it.w)}` : ''}`).join('. ')}.</p></li>` : ''}</ol>`);
 }
 
 function flareDay(t) {
@@ -166,7 +166,7 @@ function stagesCard() {
   const text = {
     ski: !hasSki && S.trip ? L(`Sortie du ${fmtShort(fromKey(S.trip.date))}, c’est derrière toi.`, `Outing on ${fmtShort(fromKey(S.trip.date))}, behind you.`) : hasSki ? L(`Jusqu’au ${fmtShort(fromKey(S.trip.date))}. Séries faciles, puis tapis en pente et équilibre.`, `Until ${fmtShort(fromKey(S.trip.date))}. Easy sets, then incline treadmill and balance.`) : L('Pas de sortie prévue. Ajoute une date dans les réglages.', 'No outing planned. Add a date in settings.'),
     core: L(`Jusqu’à ${CORE_SESSIONS} séances, tu en as ${n}. Trois séries, et porter une charge d’une main.`, `Up to ${CORE_SESSIONS} sessions, you have ${n}. Three sets, and carrying a load in one hand.`),
-    muscle: L('Trois séries dures mais propres. Les charges montent, le socle dos reste.', 'Three hard but clean sets. Loads go up, the back base stays.')
+    muscle: L('Trois séries dures mais propres, à ton rythme. Les charges montent, le socle dos reste.', 'Three hard but clean sets, at your own pace. Loads go up, the back base stays.')
   };
   return html`<ol class="phases">${STAGES.map((s, i) => html`<li class="${s === cur ? 'on' : i < at ? 'past' : ''}"><b>${stageName(s)}</b><span>${text[s]}</span></li>`)}</ol>`;
 }
@@ -299,7 +299,7 @@ function settingsSheet() {
   return [L('Réglages', 'Settings'), html`
     <div class="field"><p>${L('Langue', 'Language')}</p>${seg('lang', [['fr', 'Français'], ['en', 'English']], getLang(), L('Langue', 'Language'))}</div>
     ${weightField(S.bw)}${tripField(S.trip && !S.trip.done && S.trip.date >= S.day ? S.trip.date : '')}${trainField(S.sheet.train || S.train)}
-    ${tg('voice', L('Voix', 'Voice'), L('Annonce, compte et enchaîne.', 'Announces, counts and moves on.'))}${tg('count', L('Compter mes répétitions', 'Count my reps'), L('Sinon, tu touches « série faite ».', 'Otherwise you tap “set done”.'))}${tg('sound', L('Sons', 'Sounds'))}${tg('haptics', L('Vibrations', 'Vibration'))}
+    ${tg('voice', L('Voix', 'Voice'), L('Annonce, compte et enchaîne.', 'Announces, counts and moves on.'))}${tg('count', L('Compter mes répétitions', 'Count my reps'), L('Sinon, tu touches « série faite ». À l’étape muscle, les gros exercices se font toujours à ton rythme.', 'Otherwise you tap “set done”. In the muscle stage, the main lifts are always at your own pace.'))}${tg('sound', L('Sons', 'Sounds'))}${tg('haptics', L('Vibrations', 'Vibration'))}
     <button class="btn wide" data-act="sheet" data-v="calendar">${L('Rappels dans mon calendrier', 'Reminders in my calendar')}</button>
     <h3>${L('Mes données', 'My data')}</h3><p class="fine">${L('Tout reste sur ce téléphone. Exporte de temps en temps.', 'Everything stays on this phone. Export now and then.')}</p>
     <div class="row two"><button class="btn" data-act="export">${L('Exporter', 'Export')}</button><label class="btn">${L('Importer', 'Import')}<input type="file" accept="application/json,.json" data-input="import"></label></div>
